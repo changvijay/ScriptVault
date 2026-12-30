@@ -1,37 +1,25 @@
 export type ScriptStatus = 'not_started' | 'in_progress' | 'completed';
 
-export interface Category {
+/** Set once an item is in the CMS account. The phone's own `id` never changes. */
+interface Synced {
+  remoteId?: string;
+}
+
+export interface Category extends Synced {
   id: string;
   name: string;
   color: string;
 }
 
-export interface VoiceNote {
+export interface Folder extends Synced {
   id: string;
-  uri: string;
-  duration: number; // ms
-  createdAt: string;
-}
-
-export interface VideoNote {
-  id: string;
-  uri: string;
-  createdAt: string;
-}
-
-export type AttachedFileType = 'image' | 'video' | 'audio';
-
-export interface AttachedFile {
-  id: string;
-  uri: string;
   name: string;
-  type: AttachedFileType;
-  mimeType?: string;
-  size?: number;
+  color: string;
+  description: string;
   createdAt: string;
 }
 
-export interface Script {
+export interface Script extends Synced {
   id: string;
   title: string;
   notes: string;
@@ -39,15 +27,13 @@ export interface Script {
   status: ScriptStatus;
   categoryIds: string[];
   goalId?: string;
+  folderId?: string;
   deadline: string | null; // YYYY-MM-DD
-  voiceNotes: VoiceNote[];
-  videoNotes: VideoNote[];
-  attachedFiles: AttachedFile[];
   createdAt: string;
   modifiedAt: string;
 }
 
-export interface Goal {
+export interface Goal extends Synced {
   id: string;
   title: string;
   targetValue: number;
@@ -55,9 +41,11 @@ export interface Goal {
   deadline: string | null;
   completed: boolean;
   createdAt: string;
+  /** Everything ever added by hand on this phone; the CMS adds only what is new since the last sync. */
+  progressAdded?: number;
 }
 
-export interface TodoItem {
+export interface TodoItem extends Synced {
   id: string;
   text: string;
   completed: boolean;

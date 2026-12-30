@@ -6,14 +6,14 @@ import {
   TextInput,
   FlatList,
   Pressable,
-  Platform,
   Alert,
-  Modal,
+  ScrollView,
+  ActivityIndicator,
+  useWindowDimensions,
 } from 'react-native';
-import Animated, { FadeInUp, FadeInDown, FadeIn, Layout } from 'react-native-reanimated';
 import { DailyAIIdeaCard } from '@/components/DailyAIIdeaCard';
 import { useColors } from '@/hooks/useColors';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Button, IconButton, NewButton, ScreenHeader, Sheet, useEdges, type IconName } from '@/components/ui';
 import { useData } from '@/context/DataContext';
 import { ScriptCard } from '@/components/ScriptCard';
 import { FilterChip } from '@/components/FilterChip';
@@ -21,7 +21,12 @@ import { EmptyState } from '@/components/EmptyState';
 import { Feather } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import * as Haptics from 'expo-haptics';
-import { ScriptStatus } from '@/types';
+import { Folder, ScriptStatus } from '@/types';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useCms } from '@/context/CmsContext';
+import { useSyncBarInset } from '@/components/cms/SyncBar';
+import { FolderEditModal, FolderPickerModal } from '@/components/folders/FolderModals';
+import { isArchived, isSleeping } from '@/services/store/model';
 
 type Filter = 'all' | ScriptStatus;
 
@@ -32,38 +37,71 @@ const FILTERS: { key: Filter; label: string }[] = [
   { key: 'completed', label: 'Completed' },
 ];
 
+const COLUMNS: { status: ScriptStatus; label: string }[] = [
+  { status: 'not_started', label: 'Not started' },
+  { status: 'in_progress', label: 'In progress' },
+  { status: 'completed', label: 'Completed' },
+];
+
+const VIEW_KEY = '@scriptvault/library-view';
+
+/** `home` is every script outside a folder. */
+type Place = 'all' | 'home' | 'archived' | { folder: string };
+
 // ── Spacing scale — replaces the scattered "magic numbers" (172, 67, 34…)
 // from the original file with a single consistent rhythm. ──
 const SPACE = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 };
 
-// ── Pagination — a fixed page size keeps each screen scannable and gives
-// predictable "page X of Y" navigation, rather than an open-ended infinite
-// scroll that's harder to resume from later. ──
-const PAGE_SIZE = 5;
-
 export default function ScriptsScreen() {
   const colors = useColors();
-  const insets = useSafeAreaInsets();
-  const { scripts, categories, updateScript, deleteScripts } = useData();
+  const edges = useEdges();
+  const { scripts, folders, categories, updateScript, deleteScripts, moveScripts } = useData();
+  const { sleeping, syncing, loadOlder } = useCms();
+  const syncBar = useSyncBarInset();
+  const { width } = useWindowDimensions();
+  const [chosen, setPlace] = useState<Place>('all');
+  const [board, setBoard] = useState(false);
+  const [showOlder, setShowOlder] = useState(false);
+  const [moving, setMoving] = useState(false);
+  const [folderForm, setFolderForm] = useState<{ folder?: Folder } | null>(null);
+
+  useEffect(() => {
+    AsyncStorage.getItem(VIEW_KEY).then(v => setBoard(v === 'board'), () => {});
+  }, []);
+  const toggleBoard = () => {
+    Haptics.selectionAsync();
+    AsyncStorage.setItem(VIEW_KEY, board ? 'list' : 'board').catch(() => {});
+    setBoard(!board);
+  };
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
 
   const [selectionMode, setSelectionMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
-  const [page, setPage] = useState(0);
   const [filterSheetOpen, setFilterSheetOpen] = useState(false);
 
-  const topInset = Platform.OS === 'web' ? 67 : insets.top;
-  const bottomInset = Platform.OS === 'web' ? 34 : insets.bottom;
+
+  const searching = search.trim().length > 0;
+  // The open folder may be deleted, here or in the CMS.
+  const folder = typeof chosen === 'object' ? folders.find(f => f.id === chosen.folder) : undefined;
+  const place: Place = typeof chosen === 'object' && !folder ? 'all' : chosen;
+  const archived = place === 'archived' && !searching;
+  const showBoard = board && !archived && !searching;
+  const folderId = folder?.id;
 
   const filtered = useMemo(() => {
-    let result = scripts;
-    result = result.filter(s => !s.categoryIds.includes('All'));
-    if (filter !== 'all') {
-      result = result.filter(s => s.status === filter);
+    let result = scripts.filter(s => !s.categoryIds.includes('All'));
+    if (searching) {
+      // Search looks everywhere: every folder, archived and older scripts.
+      if (filter !== 'all') result = result.filter(s => s.status === filter);
+    } else if (archived) {
+      result = result.filter(s => isArchived(s) && (showOlder || !isSleeping(s)));
     } else {
-      result = result.filter(s => s.status !== 'completed');
+      // A folder that was deleted on the way here must not hide its scripts.
+      const known = new Set(folders.map(f => f.id));
+      result = result.filter(s => !isArchived(s) && (place === 'all' ? true : folderId ? s.folderId === folderId : !s.folderId || !known.has(s.folderId)));
+      if (!showBoard) result = result.filter(s => (filter === 'all' ? s.status !== 'completed' : s.status === filter));
     }
     if (selectedCategory) result = result.filter(s => s.categoryIds.includes(selectedCategory));
     if (search.trim()) {
@@ -78,20 +116,21 @@ export default function ScriptsScreen() {
     return [...result].sort(
       (a, b) => new Date(b.modifiedAt).getTime() - new Date(a.modifiedAt).getTime(),
     );
-  }, [scripts, filter, search, selectedCategory]);
+  }, [scripts, folders, filter, search, searching, archived, showOlder, showBoard, place, folderId, selectedCategory]);
 
-  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const archivedCount = useMemo(() => scripts.filter(s => isArchived(s) && !isSleeping(s)).length, [scripts]);
+  const hiddenOlder = showOlder ? sleeping.missing : sleeping.total;
 
-  // Any change to what's being filtered/searched invalidates the current
-  // page — reset to page 1 so users don't land on an empty page.
-  useEffect(() => {
-    setPage(0);
-  }, [filter, search, selectedCategory]);
-
-  const paged = useMemo(
-    () => filtered.slice(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE),
-    [filtered, page],
-  );
+  const handleLoadOlder = async () => {
+    setShowOlder(true);
+    // Those already on this phone are shown first; the next tap asks the CMS.
+    if (!showOlder && sleeping.total > sleeping.missing) return;
+    try {
+      await loadOlder();
+    } catch (e: any) {
+      Alert.alert('Couldn’t load older scripts', e.message ?? 'Please try again.');
+    }
+  };
 
   const activeFilterCount = (filter !== 'all' ? 1 : 0) + (selectedCategory ? 1 : 0);
 
@@ -116,11 +155,10 @@ export default function ScriptsScreen() {
     setSelectedIds(new Set());
   }, []);
 
-  // Selects everything on the current page — matches what's visibly on
-  // screen, so users aren't surprised by items selected off-page.
+  // Everything in the list as it is filtered now; the count shows how many that is.
   const selectAll = useCallback(() => {
-    setSelectedIds(new Set(paged.map(s => s.id)));
-  }, [paged]);
+    setSelectedIds(new Set(filtered.map(s => s.id)));
+  }, [filtered]);
 
   const handleBulkDelete = useCallback(() => {
     const count = selectedIds.size;
@@ -153,6 +191,7 @@ export default function ScriptsScreen() {
       <ScriptCard
         script={item}
         categories={categories}
+        folder={searching || archived || place === 'all' ? folders.find(f => f.id === item.folderId) : undefined}
         onPress={() => router.push(`/script/${item.id}`)}
         onStatusChange={(status) => updateScript(item.id, { status })}
         selectionMode={selectionMode}
@@ -164,480 +203,218 @@ export default function ScriptsScreen() {
         }}
       />
     ),
-    [categories, selectionMode, selectedIds, toggleSelect, enterSelectionMode],
+    [categories, folders, searching, archived, place, updateScript, selectionMode, selectedIds, toggleSelect, enterSelectionMode],
   );
 
-  const listHeader = (
-    <View style={{ paddingBottom: SPACE.sm, paddingTop: SPACE.xs }}>
-      <Animated.View entering={FadeInUp.delay(120).springify()} style={{ marginHorizontal: SPACE.lg }}>
-        <DailyAIIdeaCard />
-      </Animated.View>
-    </View>
-  );
-
+  const listHeader = <View style={{ marginHorizontal: SPACE.lg, paddingVertical: SPACE.sm }}><DailyAIIdeaCard /></View>;
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
       {/* ── Header — normal or selection mode ── */}
       {selectionMode ? (
-        <Animated.View
-          entering={FadeInDown.duration(220)}
-          style={[
-            styles.selectionBar,
-            {
-              paddingTop: topInset + SPACE.md,
-              backgroundColor: colors.card,
-              borderBottomColor: colors.border,
-              shadowColor: '#000',
-            },
-          ]}
-        >
-          <Pressable
-            onPress={cancelSelection}
-            hitSlop={12}
-            style={styles.iconBtn}
-            accessibilityRole="button"
-            accessibilityLabel="Cancel selection"
-          >
-            <Feather name="x" size={22} color={colors.foreground} />
-          </Pressable>
-
-          <Text style={[styles.selBarCount, { color: colors.foreground, fontFamily: 'Inter_600SemiBold' }]}>
-            {selectedIds.size} selected
-          </Text>
-
-          <View style={styles.selBarActions}>
-            <Pressable
-              onPress={selectAll}
-              hitSlop={8}
-              style={[styles.pillBtn, { backgroundColor: colors.muted }]}
-              accessibilityRole="button"
-              accessibilityLabel="Select all scripts"
-            >
-              <Feather name="check-square" size={15} color={colors.primary} />
-              <Text style={[styles.pillBtnText, { color: colors.primary, fontFamily: 'Inter_500Medium' }]}>
-                All
-              </Text>
-            </Pressable>
-
-            <Pressable
-              onPress={handleBulkDelete}
-              hitSlop={8}
-              style={[styles.pillBtn, { backgroundColor: colors.destructive }]}
-              accessibilityRole="button"
-              accessibilityLabel={`Delete ${selectedIds.size} selected scripts`}
-            >
-              <Feather name="trash-2" size={15} color="#FFF" />
-              <Text style={[styles.pillBtnText, { color: '#FFF', fontFamily: 'Inter_600SemiBold' }]}>
-                Delete
-              </Text>
-            </Pressable>
-          </View>
-        </Animated.View>
-      ) : (
-        <View style={[styles.topBar, { paddingTop: topInset + SPACE.md }]}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: SPACE.sm }}>
-            <Text style={[styles.title, { color: colors.foreground, fontFamily: 'Inter_700Bold' }]}>
-              Scripts
-            </Text>
-            <View style={[styles.countBadge, { backgroundColor: colors.muted }]}>
-              <Text style={[styles.countBadgeText, { color: colors.mutedForeground, fontFamily: 'Inter_600SemiBold' }]}>
-                {scripts.length}
-              </Text>
-            </View>
-          </View>
+        <View style={[styles.selectionBar, { paddingTop: edges.top + SPACE.md }]}>
+          <IconButton icon="x" label="Cancel selection" onPress={cancelSelection} />
+          <Text style={[styles.selBarCount, { color: colors.foreground }]}>{selectedIds.size} selected</Text>
+          <IconButton icon="check-square" label="Select all scripts" onPress={selectAll} />
+          <IconButton icon="folder" label={`Move ${selectedIds.size} selected scripts to a folder`} onPress={() => setMoving(true)} />
+          <IconButton icon="trash-2" label={`Delete ${selectedIds.size} selected scripts`} color={colors.destructive} onPress={handleBulkDelete} />
         </View>
-      )}
-
-      {/* ── Sticky control bar: search + a single filter icon ──
-          Status and category used to be two separate always-visible rows.
-          Collapsing both behind one icon keeps the default view calm and
-          scannable, and puts a badge on the icon so active filters are
-          still obvious at a glance without taking up permanent space. */}
-      {!selectionMode && (
-        <View style={[styles.controlBar, { backgroundColor: colors.background }]}>
-          <View
-            style={[
-              styles.searchWrap,
-              { backgroundColor: colors.muted, borderRadius: 12, borderColor: colors.border },
-            ]}
-          >
-            <Feather name="search" size={16} color={colors.mutedForeground} />
+      ) : (
+        <>
+          <ScreenHeader title="Scripts">
+            <IconButton icon={board ? 'list' : 'columns'} label={board ? 'Show as a list' : 'Show as a board'} onPress={toggleBoard} />
+            <IconButton icon="filter" label={activeFilterCount > 0 ? `Filters, ${activeFilterCount} active` : 'Filters'} active={activeFilterCount > 0} badge={activeFilterCount} onPress={() => setFilterSheetOpen(true)} />
+            <IconButton icon="settings" label="Settings" onPress={() => router.push('/(tabs)/settings')} />
+          </ScreenHeader>
+          <View style={[styles.searchWrap, { backgroundColor: colors.card }]}>
+            <Feather name="search" size={17} color={colors.mutedForeground} />
             <TextInput
-              style={[styles.searchInput, { color: colors.foreground, fontFamily: 'Inter_400Regular' }]}
-              placeholder="Search title, notes, reference…"
+              style={[styles.searchInput, { color: colors.foreground }]}
+              placeholder={`Search ${scripts.length + sleeping.missing || ''} scripts`.replace('  ', ' ')}
               placeholderTextColor={colors.mutedForeground}
               value={search}
               onChangeText={setSearch}
               accessibilityLabel="Search scripts"
               returnKeyType="search"
             />
-            {search.length > 0 && (
-              <Pressable onPress={() => setSearch('')} hitSlop={10} accessibilityLabel="Clear search">
-                <Feather name="x-circle" size={15} color={colors.mutedForeground} />
-              </Pressable>
-            )}
+            {search.length > 0 && <Pressable onPress={() => setSearch('')} hitSlop={14} accessibilityRole="button" accessibilityLabel="Clear search"><Feather name="x-circle" size={17} color={colors.mutedForeground} /></Pressable>}
           </View>
-
-          <Pressable
-            onPress={() => setFilterSheetOpen(true)}
-            hitSlop={8}
-            style={[
-              styles.filterIconBtn,
-              {
-                backgroundColor: activeFilterCount > 0 ? colors.primary : colors.muted,
-                borderColor: colors.border,
-              },
-            ]}
-            accessibilityRole="button"
-            accessibilityLabel={
-              activeFilterCount > 0 ? `Filters, ${activeFilterCount} active` : 'Filters'
-            }
-          >
-            <Feather
-              name="sliders"
-              size={17}
-              color={activeFilterCount > 0 ? colors.primaryForeground : colors.foreground}
-            />
-            {activeFilterCount > 0 && (
-              <View style={[styles.filterBadge, { backgroundColor: colors.destructive }]}>
-                <Text style={styles.filterBadgeText}>{activeFilterCount}</Text>
-              </View>
-            )}
-          </Pressable>
-        </View>
+        </>
       )}
 
-      {/* ── Combined status + category filter sheet ──
-          One entry point for both filter dimensions, instead of two
-          permanently-visible rows competing for attention above the list. */}
-      <Modal
-        visible={filterSheetOpen}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setFilterSheetOpen(false)}
-      >
-        <Pressable style={styles.sheetBackdrop} onPress={() => setFilterSheetOpen(false)}>
-          <Animated.View
-            entering={FadeIn.duration(150)}
-            style={[styles.sheet, { backgroundColor: colors.card, paddingBottom: bottomInset + SPACE.lg }]}
-            // Stop backdrop press from bubbling when tapping inside the sheet
-            onStartShouldSetResponder={() => true}
-          >
-            <View style={styles.sheetHandle} />
+      {/* ── Folders ── */}
+      {!selectionMode && !searching && (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.places} contentContainerStyle={styles.placesContent}>
+          <PlaceChip icon="layers" label="All" active={place === 'all'} onPress={() => setPlace('all')} />
+          {folders.map(f => (
+            <PlaceChip
+              key={f.id}
+              icon="folder"
+              color={f.color}
+              label={f.name}
+              active={folderId === f.id}
+              // A second tap on the open folder edits it.
+              onPress={() => (folderId === f.id ? setFolderForm({ folder: f }) : setPlace({ folder: f.id }))}
+              onLongPress={() => setFolderForm({ folder: f })}
+              editable={folderId === f.id}
+            />
+          ))}
+          {folders.length > 0 && <PlaceChip icon="inbox" label="No folder" active={place === 'home'} onPress={() => setPlace('home')} />}
+          <PlaceChip icon="plus" label="Folder" active={false} onPress={() => setFolderForm({})} />
+          {(archivedCount > 0 || sleeping.total > 0) && (
+            <PlaceChip icon="archive" label="Archived" active={place === 'archived'} onPress={() => setPlace('archived')} />
+          )}
+        </ScrollView>
+      )}
 
-            <View style={styles.sheetHeaderRow}>
-              <Text style={[styles.sheetTitle, { color: colors.foreground, fontFamily: 'Inter_700Bold' }]}>
-                Filters
-              </Text>
-              {activeFilterCount > 0 && (
-                <Pressable
-                  onPress={() => {
-                    setFilter('all');
-                    setSelectedCategory(null);
-                  }}
-                  hitSlop={8}
-                >
-                  <Text style={[styles.clearText, { color: colors.primary, fontFamily: 'Inter_500Medium' }]}>
-                    Clear all
-                  </Text>
-                </Pressable>
-              )}
-            </View>
+      {folderForm && (
+        <FolderEditModal
+          folder={folderForm.folder}
+          onClose={() => setFolderForm(null)}
+          onCreated={f => setPlace({ folder: f.id })}
+          onDeleted={() => setPlace('all')}
+        />
+      )}
+      {moving && (
+        <FolderPickerModal
+          onClose={() => setMoving(false)}
+          onPick={id => { void moveScripts(Array.from(selectedIds), id ?? undefined); cancelSelection(); }}
+        />
+      )}
 
-            <Text style={[styles.sectionLabel, { color: colors.mutedForeground, fontFamily: 'Inter_500Medium' }]}>
-              STATUS
-            </Text>
-            <View style={styles.sheetChipRow}>
-              {FILTERS.map(f => (
-                <FilterChip
-                  key={f.key}
-                  label={f.label}
-                  active={filter === f.key}
-                  onPress={() => setFilter(f.key)}
-                />
-              ))}
-            </View>
+      {filterSheetOpen && (
+        <Sheet
+          title="Filters" onClose={() => setFilterSheetOpen(false)}
+          action={activeFilterCount > 0 && <Pressable onPress={() => { setFilter('all'); setSelectedCategory(null); }} accessibilityRole="button" hitSlop={12}><Text style={[styles.clearText, { color: colors.primary }]}>Clear all</Text></Pressable>}
+        >
+          <Text style={[styles.sectionLabel, { color: colors.foreground }]}>Status</Text>
+          <View style={styles.sheetChipRow}>
+            {FILTERS.map(f => <FilterChip key={f.key} label={f.label} active={filter === f.key} onPress={() => setFilter(f.key)} />)}
+          </View>
+          {categories.length > 0 && (
+            <>
+              <Text style={[styles.sectionLabel, { color: colors.foreground }]}>Category</Text>
+              <View style={styles.sheetChipRow}>
+                {categories.map(c => <FilterChip key={c.id} label={c.name} active={selectedCategory === c.id} onPress={() => setSelectedCategory(selectedCategory === c.id ? null : c.id)} color={c.color} />)}
+              </View>
+            </>
+          )}
+          <Button label="Show scripts" onPress={() => setFilterSheetOpen(false)} />
+        </Sheet>
+      )}
 
-            {categories.length > 0 && (
-              <>
-                <Text
-                  style={[
-                    styles.sectionLabel,
-                    { color: colors.mutedForeground, fontFamily: 'Inter_500Medium', marginTop: SPACE.lg },
-                  ]}
-                >
-                  CATEGORIES
+      {/* ── Board: one column per status, swiped sideways ── */}
+      {showBoard ? (
+        <ScrollView horizontal snapToInterval={Math.min(width - 40, 380)} decelerationRate="fast" showsHorizontalScrollIndicator={false} style={{ flex: 1 }}>
+          {COLUMNS.map(col => {
+            const items = filtered.filter(s => s.status === col.status);
+            return (
+              <View key={col.status} style={{ width: Math.min(width - 40, 380) }}>
+                <Text style={[styles.columnTitle, { color: colors.foreground, fontFamily: 'Inter_600SemiBold' }]}>
+                  {col.label} <Text style={{ color: colors.mutedForeground }}>{items.length}</Text>
                 </Text>
-                <View style={styles.sheetChipRow}>
-                  {categories.map(c => (
-                    <FilterChip
-                      key={c.id}
-                      label={c.name}
-                      active={selectedCategory === c.id}
-                      onPress={() => setSelectedCategory(selectedCategory === c.id ? null : c.id)}
-                      color={c.color}
-                    />
-                  ))}
-                </View>
-              </>
-            )}
-
-            <Pressable
-              onPress={() => setFilterSheetOpen(false)}
-              style={[styles.sheetApplyBtn, { backgroundColor: colors.primary }]}
-              accessibilityRole="button"
-            >
-              <Text style={[styles.sheetApplyText, { color: colors.primaryForeground, fontFamily: 'Inter_600SemiBold' }]}>
-                Show results
-              </Text>
-            </Pressable>
-          </Animated.View>
-        </Pressable>
-      </Modal>
-
-      {/* ── List ── */}
-      <Animated.FlatList
-        data={paged}
+                <FlatList
+                  data={items}
+                  keyExtractor={s => s.id}
+                  renderItem={renderItem}
+                  extraData={selectedIds}
+                  showsVerticalScrollIndicator={false}
+                  contentContainerStyle={{ paddingBottom: edges.tabs + 100 + syncBar }}
+                  ListEmptyComponent={<Text style={[styles.columnEmpty, { color: colors.mutedForeground, fontFamily: 'Inter_400Regular' }]}>Nothing here</Text>}
+                />
+              </View>
+            );
+          })}
+        </ScrollView>
+      ) : (
+      /* ── List ── */
+      <FlatList
+        data={filtered}
         keyExtractor={s => s.id}
         renderItem={renderItem}
         extraData={selectedIds}
-        ListHeaderComponent={listHeader}
-        itemLayoutAnimation={Layout.springify()}
-        contentContainerStyle={[styles.listContent, { paddingBottom: bottomInset + 172 }]}
-        ListFooterComponent={
-          filtered.length > PAGE_SIZE ? (
-            <View style={styles.pagination}>
-              <Pressable
-                onPress={() => setPage(p => Math.max(0, p - 1))}
-                disabled={page === 0}
-                hitSlop={8}
-                style={[
-                  styles.pageBtn,
-                  { backgroundColor: colors.muted, opacity: page === 0 ? 0.4 : 1 },
-                ]}
-                accessibilityRole="button"
-                accessibilityLabel="Previous page"
-              >
-                <Feather name="chevron-left" size={18} color={colors.foreground} />
-              </Pressable>
-
-              <Text style={[styles.pageLabel, { color: colors.mutedForeground, fontFamily: 'Inter_500Medium' }]}>
-                Page {page + 1} of {totalPages}
+        ListHeaderComponent={place === 'all' && !searching ? listHeader : undefined}
+        contentContainerStyle={[styles.listContent, { paddingBottom: edges.tabs + 100 + syncBar }]}
+        ListFooterComponent={<>
+          {archived && hiddenOlder > 0 && (
+            <View style={styles.older}>
+              <Text style={[styles.olderText, { color: colors.mutedForeground, fontFamily: 'Inter_400Regular' }]}>
+                {hiddenOlder} older {hiddenOlder === 1 ? 'script' : 'scripts'}, completed over a month ago
               </Text>
-
               <Pressable
-                onPress={() => setPage(p => Math.min(totalPages - 1, p + 1))}
-                disabled={page >= totalPages - 1}
-                hitSlop={8}
-                style={[
-                  styles.pageBtn,
-                  { backgroundColor: colors.muted, opacity: page >= totalPages - 1 ? 0.4 : 1 },
-                ]}
+                onPress={() => void handleLoadOlder()}
+                disabled={syncing}
                 accessibilityRole="button"
-                accessibilityLabel="Next page"
+                style={({ pressed }) => [styles.olderBtn, { backgroundColor: colors.card, opacity: pressed ? 0.7 : 1 }]}
               >
-                <Feather name="chevron-right" size={18} color={colors.foreground} />
+                {syncing ? <ActivityIndicator size="small" color={colors.primary} /> : (
+                  <Text style={[styles.pillBtnText, { color: colors.primary, fontFamily: 'Inter_600SemiBold' }]}>Load older scripts</Text>
+                )}
               </Pressable>
             </View>
-          ) : null
-        }
+          )}
+        </>}
         ListEmptyComponent={
           <EmptyState
-            icon={search ? 'search' : 'file-text'}
-            title={search ? 'No matches found' : 'No scripts yet'}
+            icon={searching ? 'search' : archived ? 'archive' : folder ? 'folder' : 'file-text'}
+            title={searching ? 'No matches found' : archived ? 'Nothing archived recently' : folder ? 'Nothing to do in this folder' : 'No scripts yet'}
             subtitle={
               search
                 ? 'Try a different keyword, or clear your search.'
-                : 'Tap + to draft your first script.'
+                : archived
+                  ? 'Scripts move here a week after you complete them.'
+                  : folder
+                    ? 'Tap + to write one here. Completed scripts are under Filters.'
+                    : 'Tap + to draft your first script.'
             }
           />
         }
         showsVerticalScrollIndicator={false}
       />
-
-      {/* ── FAB ── */}
-      {!selectionMode && (
-        <Pressable
-          onPress={() => {
-            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-            router.push('/script/new');
-          }}
-          style={({ pressed }) => [
-            styles.fab,
-            {
-              backgroundColor: colors.primary,
-              bottom: bottomInset + SPACE.xxl + 68,
-              opacity: pressed ? 0.9 : 1,
-              transform: [{ scale: pressed ? 0.94 : 1 }],
-            },
-          ]}
-          accessibilityRole="button"
-          accessibilityLabel="New script"
-        >
-          <Feather name="plus" size={26} color={colors.primaryForeground} />
-        </Pressable>
       )}
+
+      {!selectionMode && <NewButton icon="edit-3" label="New script" bottom={edges.tabs + 20 + syncBar} onPress={() => router.push(folderId ? `/script/new?folder=${folderId}` : '/script/new')} />}
     </View>
+  );
+}
+
+function PlaceChip({ icon, label, active, color, editable, onPress, onLongPress }: {
+  icon: IconName; label: string; active: boolean; color?: string; editable?: boolean; onPress: () => void; onLongPress?: () => void;
+}) {
+  const colors = useColors();
+  return (
+    <Pressable
+      onPress={() => { Haptics.selectionAsync(); onPress(); }}
+      onLongPress={onLongPress}
+      accessibilityRole="button"
+      accessibilityState={{ selected: active }}
+      accessibilityLabel={editable ? `Edit folder ${label}` : label}
+      style={[styles.place, { backgroundColor: active ? colors.foreground : colors.card }]}
+    >
+      <Feather name={icon} size={14} color={color ?? (active ? colors.background : colors.mutedForeground)} />
+      <Text numberOfLines={1} style={[styles.placeText, { color: active ? colors.background : colors.foreground }]}>{label}</Text>
+      {editable && <Feather name="edit-2" size={13} color={colors.background} />}
+    </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-
-  topBar: {
-    paddingHorizontal: SPACE.lg,
-    paddingBottom: SPACE.md,
-  },
-  title: { fontSize: 30, letterSpacing: -0.4 },
-  countBadge: {
-    paddingHorizontal: SPACE.sm,
-    paddingVertical: 3,
-    borderRadius: 999,
-    minWidth: 26,
-    alignItems: 'center',
-  },
-  countBadgeText: { fontSize: 12 },
-
-  sectionLabel: {
-    fontSize: 11,
-    letterSpacing: 0.6,
-    marginBottom: SPACE.sm,
-  },
-
-  controlBar: {
-    paddingHorizontal: SPACE.lg,
-    paddingBottom: SPACE.md,
-    flexDirection: 'row',
-    gap: SPACE.sm,
-  },
-  searchWrap: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: SPACE.md,
-    paddingVertical: 10,
-    gap: SPACE.sm,
-    borderWidth: 1,
-  },
-  searchInput: { flex: 1, fontSize: 15 },
-
-  filterIconBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-  },
-  filterBadge: {
-    position: 'absolute',
-    top: -4,
-    right: -4,
-    minWidth: 17,
-    height: 17,
-    borderRadius: 9,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 3,
-  },
-  filterBadgeText: { color: '#FFF', fontSize: 10, fontWeight: '700' },
-
-  sheetBackdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.35)',
-    justifyContent: 'flex-end',
-  },
-  sheet: {
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    paddingHorizontal: SPACE.lg,
-    paddingTop: SPACE.sm,
-  },
-  sheetHandle: {
-    alignSelf: 'center',
-    width: 36,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: '#00000022',
-    marginBottom: SPACE.md,
-  },
-  sheetHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: SPACE.lg,
-  },
-  sheetTitle: { fontSize: 19 },
-  clearText: { fontSize: 14 },
-  sheetChipRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: SPACE.sm,
-  },
-  sheetApplyBtn: {
-    marginTop: SPACE.xl,
-    paddingVertical: 14,
-    borderRadius: 12,
-    alignItems: 'center',
-  },
-  sheetApplyText: { fontSize: 15 },
-
+  selectionBar: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, paddingBottom: SPACE.md },
+  selBarCount: { flex: 1, fontSize: 18, fontFamily: 'Inter_600SemiBold' },
+  searchWrap: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 46, marginHorizontal: SPACE.lg, marginBottom: SPACE.md, paddingHorizontal: 14, borderRadius: 14 },
+  searchInput: { flex: 1, fontSize: 16, minHeight: 46, fontFamily: 'Inter_400Regular' },
+  places: { flexGrow: 0, flexShrink: 0 },
+  placesContent: { paddingHorizontal: SPACE.lg, paddingBottom: SPACE.sm, gap: SPACE.sm },
+  place: { flexDirection: 'row', alignItems: 'center', gap: 7, minHeight: 40, maxWidth: 190, paddingHorizontal: 15, borderRadius: 20 },
+  placeText: { fontSize: 14, flexShrink: 1, fontFamily: 'Inter_500Medium' },
+  sectionLabel: { fontSize: 16, marginBottom: -4, fontFamily: 'Inter_600SemiBold' },
+  sheetChipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: SPACE.sm },
+  clearText: { fontSize: 15, fontFamily: 'Inter_600SemiBold' },
+  columnTitle: { fontSize: 17, letterSpacing: -0.3, paddingHorizontal: 20, paddingTop: SPACE.md, paddingBottom: SPACE.xs },
+  columnEmpty: { fontSize: 15, paddingHorizontal: 20, paddingVertical: SPACE.lg },
   listContent: { paddingTop: SPACE.xs },
-
-  pagination: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: SPACE.lg,
-    paddingVertical: SPACE.lg,
-  },
-  pageBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  pageLabel: { fontSize: 13 },
-
-  fab: {
-    position: 'absolute',
-    right: SPACE.lg,
-    width: 58,
-    height: 58,
-    borderRadius: 29,
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: '#000',
-    shadowOpacity: 0.18,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 6,
-  },
-
-  // ── Selection bar ──
-  selectionBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: SPACE.lg,
-    paddingBottom: SPACE.md,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    gap: SPACE.md,
-    shadowOpacity: 0.04,
-    shadowRadius: 4,
-    shadowOffset: { width: 0, height: 2 },
-  },
-  iconBtn: { padding: 4 },
-  selBarCount: { fontSize: 16, flex: 1 },
-  selBarActions: { flexDirection: 'row', gap: SPACE.sm },
-  pillBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: SPACE.md,
-    paddingVertical: SPACE.sm,
-    borderRadius: 10,
-    minHeight: 40,
-  },
-  pillBtnText: { fontSize: 13 },
+  older: { alignItems: 'center', gap: SPACE.md, padding: SPACE.xl },
+  olderText: { fontSize: 14, textAlign: 'center' },
+  olderBtn: { minHeight: 48, minWidth: 190, paddingHorizontal: SPACE.xl, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
+  pillBtnText: { fontSize: 15 },
 });

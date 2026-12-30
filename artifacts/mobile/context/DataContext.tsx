@@ -1,31 +1,25 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Script, Category, Goal, TodoItem } from '@/types';
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import * as SplashScreen from 'expo-splash-screen';
+import { useColors } from '@/hooks/useColors';
+import type { Category, Folder, Goal, Script, TodoItem } from '@/types';
+import * as model from '@/services/store/model';
+import { EMPTY_STATE, generateId, type AppState } from '@/services/store/model';
+import { clearStorage, loadState, saveState } from '@/services/store/persist';
 
-const SCRIPTS_KEY = '@scriptvault/scripts';
-const CATEGORIES_KEY = '@scriptvault/categories';
-const GOALS_KEY = '@scriptvault/goals';
-const TODOS_KEY = '@scriptvault/todos';
+export { generateId };
 
-export const generateId = () =>
-  Date.now().toString() + Math.random().toString(36).substr(2, 9);
-
-const DEFAULT_CATEGORIES: Category[] = [
-  { id: 'cat_work', name: 'Work', color: '#3B82F6' },
-  { id: 'cat_personal', name: 'Personal', color: '#10B981' },
-  { id: 'cat_creative', name: 'Creative', color: '#8B5CF6' },
-];
-
-interface DataContextType {
-  scripts: Script[];
-  categories: Category[];
-  goals: Goal[];
-  todos: TodoItem[];
+interface DataContextType extends Omit<AppState, 'pending' | 'account'> {
   loading: boolean;
   createScript: (data: Partial<Script>) => Promise<Script>;
-  updateScript: (id: string, updates: Partial<Script>) => Promise<void>;
+  /** `countWrite: false` when the same sitting already counted as writing today. */
+  updateScript: (id: string, updates: Partial<Script>, options?: { countWrite?: boolean }) => Promise<void>;
   deleteScript: (id: string) => Promise<void>;
   deleteScripts: (ids: string[]) => Promise<void>;
+  moveScripts: (ids: string[], folderId: string | undefined) => Promise<void>;
+  createFolder: (name: string, color: string) => Promise<Folder>;
+  updateFolder: (id: string, updates: Partial<Folder>) => Promise<void>;
+  deleteFolder: (id: string, withScripts: boolean) => Promise<void>;
   createCategory: (name: string, color: string) => Promise<Category>;
   updateCategory: (id: string, name: string, color: string) => Promise<void>;
   deleteCategory: (id: string) => Promise<void>;
@@ -35,230 +29,149 @@ interface DataContextType {
   createTodo: (data: Partial<TodoItem>) => Promise<TodoItem>;
   updateTodo: (id: string, updates: Partial<TodoItem>) => Promise<void>;
   deleteTodo: (id: string) => Promise<void>;
+  deleteTodos: (ids: string[]) => Promise<void>;
   toggleTodo: (id: string) => Promise<void>;
   importData: (data: { scripts: Partial<Script>[] }) => Promise<void>;
-  exportData: () => { scripts: Script[]; categories: Category[]; goals: Goal[] };
+  exportData: () => Pick<AppState, 'scripts' | 'folders' | 'categories' | 'goals' | 'todos'>;
+  resetData: () => Promise<void>;
+}
+
+/** For CmsContext: the whole state, and a way to change it. */
+interface StoreContextType {
+  state: AppState;
+  getState: () => AppState;
+  change: (fn: (state: AppState) => AppState) => Promise<void>;
 }
 
 const DataContext = createContext<DataContextType | null>(null);
+const StoreContext = createContext<StoreContextType | null>(null);
 
 export function DataProvider({ children }: { children: React.ReactNode }) {
-  const [scripts, setScripts] = useState<Script[]>([]);
-  const [categories, setCategories] = useState<Category[]>(DEFAULT_CATEGORIES);
-  const [goals, setGoals] = useState<Goal[]>([]);
-  const [todos, setTodos] = useState<TodoItem[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [state, setState] = useState<AppState>(EMPTY_STATE);
+  const [phase, setPhase] = useState<'loading' | 'ready' | 'failed'>('loading');
+  const [attempt, setAttempt] = useState(0);
+  // Always the newest state, so several changes in a row build on each other and not on what was last drawn.
+  const current = useRef<AppState>(EMPTY_STATE);
 
   useEffect(() => {
-    (async () => {
-      try {
-        const [scriptsStr, catsStr, goalsStr, todosStr] = await Promise.all([
-          AsyncStorage.getItem(SCRIPTS_KEY),
-          AsyncStorage.getItem(CATEGORIES_KEY),
-          AsyncStorage.getItem(GOALS_KEY),
-          AsyncStorage.getItem(TODOS_KEY),
-        ]);
-        if (scriptsStr) setScripts(JSON.parse(scriptsStr));
-        if (catsStr) setCategories(JSON.parse(catsStr));
-        if (goalsStr) setGoals(JSON.parse(goalsStr));
-        if (todosStr) setTodos(JSON.parse(todosStr));
-      } catch (_) {
-      } finally {
-        setLoading(false);
-      }
-    })();
-  }, []);
+    let stale = false;
+    loadState().then(
+      loaded => {
+        if (stale) return;
+        current.current = loaded;
+        setState(loaded);
+        setPhase('ready');
+      },
+      () => { if (!stale) setPhase('failed'); },
+    ).finally(() => SplashScreen.hideAsync());
+    return () => { stale = true; };
+  }, [attempt]);
 
-  const saveScripts = (data: Script[]) =>
-    AsyncStorage.setItem(SCRIPTS_KEY, JSON.stringify(data));
-  const saveCategories = (data: Category[]) =>
-    AsyncStorage.setItem(CATEGORIES_KEY, JSON.stringify(data));
-  const saveGoals = (data: Goal[]) =>
-    AsyncStorage.setItem(GOALS_KEY, JSON.stringify(data));
-  const saveTodos = (data: TodoItem[]) =>
-    AsyncStorage.setItem(TODOS_KEY, JSON.stringify(data));
+  const getState = () => current.current;
 
-  const createScript = async (data: Partial<Script>): Promise<Script> => {
-    const now = new Date().toISOString();
-    const script: Script = {
-      id: generateId(),
-      title: data.title ?? 'Untitled Script',
-      notes: data.notes ?? '',
-      reference: data.reference ?? '',
-      status: data.status ?? 'not_started',
-      categoryIds: data.categoryIds ?? [],
-      goalId: data.goalId,
-      deadline: data.deadline ?? null,
-      voiceNotes: data.voiceNotes ?? [],
-      videoNotes: data.videoNotes ?? [],
-      attachedFiles: data.attachedFiles ?? [],
-      createdAt: now,
-      modifiedAt: now,
-    };
-    const updated = [script, ...scripts];
-    setScripts(updated);
-    await saveScripts(updated);
-    return script;
+  const change = async (fn: (s: AppState) => AppState) => {
+    const next = fn(current.current);
+    if (next === current.current) return;
+    current.current = next;
+    setState(next);
+    try {
+      await saveState(next);
+    } catch {
+      Alert.alert('Not saved on this phone', 'The phone may be out of storage. Free some space, then make a small change to save again. Don’t close the app until then.');
+    }
   };
 
-  const updateScript = async (id: string, updates: Partial<Script>) => {
-    const updated = scripts.map(s =>
-      s.id === id ? { ...s, ...updates, modifiedAt: new Date().toISOString() } : s,
-    );
-    setScripts(updated);
-    await saveScripts(updated);
+  const add = async <T,>(item: T, fn: (s: AppState, item: T) => AppState): Promise<T> => {
+    await change(s => fn(s, item));
+    return item;
   };
 
-  const deleteScript = async (id: string) => {
-    const updated = scripts.filter(s => s.id !== id);
-    setScripts(updated);
-    await saveScripts(updated);
+  const value: DataContextType = {
+    scripts: state.scripts, folders: state.folders, categories: state.categories, goals: state.goals, todos: state.todos, activity: state.activity,
+    loading: false,
+
+    createScript: data => add(model.newScript(data), model.addScript),
+    updateScript: (id, updates, options) => change(s => model.editScript(s, id, updates, options)),
+    deleteScript: id => change(s => model.removeScripts(s, [id])),
+    deleteScripts: ids => change(s => model.removeScripts(s, ids)),
+    moveScripts: (ids, folderId) => change(s => model.moveScripts(s, ids, folderId)),
+
+    createFolder: (name, color) => add<Folder>({ id: generateId(), name, color, description: '', createdAt: new Date().toISOString() }, model.addFolder),
+    updateFolder: (id, updates) => change(s => model.editFolder(s, id, updates)),
+    deleteFolder: (id, withScripts) => change(s => model.removeFolder(s, id, withScripts)),
+
+    createCategory: (name, color) => add<Category>({ id: generateId(), name, color }, model.addCategory),
+    updateCategory: (id, name, color) => change(s => model.editCategory(s, id, { name, color })),
+    deleteCategory: id => change(s => model.removeCategory(s, id)),
+
+    createGoal: data => {
+      const targetValue = data.targetValue ?? 10;
+      const currentProgress = data.currentProgress ?? 0;
+      return add<Goal>({
+        id: generateId(), title: data.title ?? 'New Goal', targetValue, currentProgress, deadline: data.deadline ?? null,
+        completed: currentProgress >= targetValue, createdAt: new Date().toISOString(),
+      }, model.addGoal);
+    },
+    updateGoal: (id, updates) => change(s => model.editGoal(s, id, updates)),
+    deleteGoal: id => change(s => model.removeGoal(s, id)),
+
+    createTodo: data => add<TodoItem>({
+      id: generateId(), text: data.text ?? '', completed: false, priority: data.priority ?? 'medium', dueDate: data.dueDate ?? null, createdAt: new Date().toISOString(),
+    }, model.addTodo),
+    updateTodo: (id, updates) => change(s => model.editTodo(s, id, updates)),
+    deleteTodo: id => change(s => model.removeTodos(s, [id])),
+    deleteTodos: ids => change(s => model.removeTodos(s, ids)),
+    toggleTodo: id => change(s => model.toggleTodo(s, id)),
+
+    importData: data => {
+      const now = new Date().toISOString();
+      return change(s => model.importScripts(s, data.scripts.map(d => model.newScript(d, now))));
+    },
+    exportData: () => current.current,
+    resetData: async () => {
+      await clearStorage();
+      await change(() => ({ ...EMPTY_STATE }));
+    },
   };
 
-  const deleteScripts = async (ids: string[]) => {
-    const idSet = new Set(ids);
-    const updated = scripts.filter(s => !idSet.has(s.id));
-    setScripts(updated);
-    await saveScripts(updated);
-  };
-
-  const createCategory = async (name: string, color: string): Promise<Category> => {
-    const cat: Category = { id: generateId(), name, color };
-    const updated = [...categories, cat];
-    setCategories(updated);
-    await saveCategories(updated);
-    return cat;
-  };
-
-  const updateCategory = async (id: string, name: string, color: string) => {
-    const updated = categories.map(c => (c.id === id ? { ...c, name, color } : c));
-    setCategories(updated);
-    await saveCategories(updated);
-  };
-
-  const deleteCategory = async (id: string) => {
-    const updated = categories.filter(c => c.id !== id);
-    setCategories(updated);
-    await saveCategories(updated);
-    const updatedScripts = scripts.map(s => ({
-      ...s,
-      categoryIds: s.categoryIds.filter(cid => cid !== id),
-    }));
-    setScripts(updatedScripts);
-    await saveScripts(updatedScripts);
-  };
-
-  const createGoal = async (data: Partial<Goal>): Promise<Goal> => {
-    const goal: Goal = {
-      id: generateId(),
-      title: data.title ?? 'New Goal',
-      targetValue: data.targetValue ?? 10,
-      currentProgress: data.currentProgress ?? 0,
-      deadline: data.deadline ?? null,
-      completed: false,
-      createdAt: new Date().toISOString(),
-    };
-    const updated = [goal, ...goals];
-    setGoals(updated);
-    await saveGoals(updated);
-    return goal;
-  };
-
-  const updateGoal = async (id: string, updates: Partial<Goal>) => {
-    const updated = goals.map(g => (g.id === id ? { ...g, ...updates } : g));
-    setGoals(updated);
-    await saveGoals(updated);
-  };
-
-  const deleteGoal = async (id: string) => {
-    const updated = goals.filter(g => g.id !== id);
-    setGoals(updated);
-    await saveGoals(updated);
-  };
-
-  const createTodo = async (data: Partial<TodoItem>): Promise<TodoItem> => {
-    const todo: TodoItem = {
-      id: generateId(),
-      text: data.text ?? '',
-      completed: false,
-      priority: data.priority ?? 'medium',
-      dueDate: data.dueDate ?? null,
-      createdAt: new Date().toISOString(),
-    };
-    const updated = [todo, ...todos];
-    setTodos(updated);
-    await saveTodos(updated);
-    return todo;
-  };
-
-  const updateTodo = async (id: string, updates: Partial<TodoItem>) => {
-    const updated = todos.map(t => (t.id === id ? { ...t, ...updates } : t));
-    setTodos(updated);
-    await saveTodos(updated);
-  };
-
-  const deleteTodo = async (id: string) => {
-    const updated = todos.filter(t => t.id !== id);
-    setTodos(updated);
-    await saveTodos(updated);
-  };
-
-  const toggleTodo = async (id: string) => {
-    const updated = todos.map(t => (t.id === id ? { ...t, completed: !t.completed } : t));
-    setTodos(updated);
-    await saveTodos(updated);
-  };
-
-  const importData = async (data: {
-    scripts: Partial<Script>[];
-  }) => {
-    const now = new Date().toISOString();
-
-    // Import scripts only
-    const newScripts: Script[] = data.scripts.map(s => ({
-      id: generateId(),
-      title: s.title ?? 'Untitled Script',
-      notes: s.notes ?? '',
-      reference: s.reference ?? '',
-      status: s.status ?? 'not_started',
-      categoryIds: s.categoryIds ?? [],
-      goalId: s.goalId,
-      deadline: s.deadline ?? null,
-      voiceNotes: s.voiceNotes ?? [],
-      videoNotes: s.videoNotes ?? [],
-      attachedFiles: s.attachedFiles ?? [],
-      createdAt: now,
-      modifiedAt: now,
-    }));
-    const updatedScripts = [...newScripts, ...scripts];
-    setScripts(updatedScripts);
-    await saveScripts(updatedScripts);
-  };
-
-  const exportData = () => ({
-    scripts,
-    categories,
-    goals,
-  });
-
+  if (phase === 'loading') return null; // a moment, behind the splash screen
+  if (phase === 'failed') return <LoadFailed onRetry={() => { setPhase('loading'); setAttempt(n => n + 1); }} />;
   return (
-    <DataContext.Provider
-      value={{
-        scripts, categories, goals, todos, loading,
-        createScript, updateScript, deleteScript, deleteScripts,
-        createCategory, updateCategory, deleteCategory,
-        createGoal, updateGoal, deleteGoal,
-        createTodo, updateTodo, deleteTodo, toggleTodo,
-        importData, exportData,
-      }}
-    >
-      {children}
-    </DataContext.Provider>
+    <StoreContext.Provider value={{ state, getState, change }}>
+      <DataContext.Provider value={value}>{children}</DataContext.Provider>
+    </StoreContext.Provider>
   );
 }
+
+/** Going on with an empty library would write over the real one, so the app waits here. */
+function LoadFailed({ onRetry }: { onRetry: () => void }) {
+  const colors = useColors();
+  return (
+    <View style={[styles.failed, { backgroundColor: colors.background }]}>
+      <Text style={[styles.failedTitle, { color: colors.foreground }]}>Couldn’t open your scripts</Text>
+      <Text style={[styles.failedText, { color: colors.mutedForeground }]}>Nothing has been deleted. Try again, or restart your phone if this stays.</Text>
+      <Pressable onPress={onRetry} accessibilityRole="button" style={[styles.failedBtn, { backgroundColor: colors.primary }]}>
+        <Text style={{ color: colors.primaryForeground, fontFamily: 'Inter_600SemiBold', fontSize: 15 }}>Try again</Text>
+      </Pressable>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  failed: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 32, gap: 12 },
+  failedTitle: { fontSize: 19, fontFamily: 'Inter_700Bold' },
+  failedText: { fontSize: 14, lineHeight: 20, textAlign: 'center', fontFamily: 'Inter_400Regular' },
+  failedBtn: { paddingHorizontal: 22, paddingVertical: 13, borderRadius: 12, marginTop: 8 },
+});
 
 export function useData() {
   const ctx = useContext(DataContext);
   if (!ctx) throw new Error('useData must be used within DataProvider');
+  return ctx;
+}
+
+export function useStore() {
+  const ctx = useContext(StoreContext);
+  if (!ctx) throw new Error('useStore must be used within DataProvider');
   return ctx;
 }

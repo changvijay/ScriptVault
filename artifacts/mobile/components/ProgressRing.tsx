@@ -51,13 +51,12 @@ export function ProgressRing({
           strokeDasharray={`${circumference} ${circumference}`}
           strokeDashoffset={strokeDashoffset}
           strokeLinecap="round"
-          rotation="-90"
-          origin={`${size / 2}, ${size / 2}`}
+          transform={`rotate(-90 ${size / 2} ${size / 2})`}
         />
       </Svg>
       <View style={{ alignItems: 'center' }}>
         {label !== undefined && (
-          <Text style={{ fontSize: 22, fontWeight: '700', color: labelColor, fontFamily: 'Inter_700Bold' }}>
+          <Text style={{ fontSize: Math.min(22, size * 0.25), fontWeight: '700', color: labelColor, fontFamily: 'Inter_700Bold' }}>
             {label}
           </Text>
         )}

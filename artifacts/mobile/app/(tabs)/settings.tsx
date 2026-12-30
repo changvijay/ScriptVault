@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import {
   View,
   Text,
@@ -8,13 +8,21 @@ import {
   Modal,
   TextInput,
   Alert,
+  BackHandler,
   Platform,
   useWindowDimensions,
 } from 'react-native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useColors } from '@/hooks/useColors';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useAI } from '@/context/AIContext';
+import { Button, IconButton, Row, useEdges } from '@/components/ui';
 import { useData } from '@/context/DataContext';
+import { useCms } from '@/context/CmsContext';
+import { signOut as forgetCmsLogin } from '@/services/cms/client';
+import { PALETTE } from '@/constants/palette';
+import { CmsAccountWorkspace } from '@/components/cms/CmsAccountWorkspace';
+import { CmsPromoCard } from '@/components/cms/CmsPromoCard';
+import { useSyncBarInset } from '@/components/cms/SyncBar';
 import { Feather } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import * as Sharing from 'expo-sharing';
@@ -32,7 +40,7 @@ import { CategoriesWorkspace } from '@/components/settings/CategoriesWorkspace';
 import { AboutWorkspace } from '@/components/settings/AboutWorkspace';
 import { DarkModeDropdown } from '@/components/DarkModeDropdown';
 
-export type WorkspaceTab = 'menu' | 'appearance' | 'import_export' | 'categories' | 'ai_providers' | 'ai_niches' | 'about' | 'feedback';
+export type WorkspaceTab = 'menu' | 'appearance' | 'import_export' | 'categories' | 'ai_providers' | 'ai_niches' | 'about' | 'feedback' | 'cms';
 
 const FEEDBACK_URL = 'https://docs.google.com/forms/d/e/1FAIpQLSdH7f8Qt_fRipwKZP5B7W0Ft-T4-Fug6G-dx7eZjVUn6BNwUg/viewform?usp=publish-editor';
 
@@ -46,14 +54,20 @@ interface WorkspaceMenuItem {
 
 const WORKSPACE_ITEMS: WorkspaceMenuItem[] = [
   {
+    id: 'cms',
+    title: 'CMS account',
+    subtitle: 'Sync with CMS Analytics Studio.',
+    icon: 'refresh-cw',
+  },
+  {
     id: 'appearance',
-    title: 'Appearance & Theme',
+    title: 'Appearance',
     subtitle: 'Dark mode, light mode, & system theme.',
     icon: 'moon',
   },
   {
     id: 'import_export',
-    title: 'Import & Export',
+    title: 'Import and export',
     subtitle: 'Manage your data backups & template.',
     icon: 'repeat',
   },
@@ -65,49 +79,64 @@ const WORKSPACE_ITEMS: WorkspaceMenuItem[] = [
   },
   {
     id: 'ai_providers',
-    title: 'AI Providers',
+    title: 'AI providers',
     subtitle: 'Configure external models.',
     icon: 'cpu',
   },
   {
     id: 'ai_niches',
-    title: 'AI Content Niches',
+    title: 'AI niches',
     subtitle: 'Specialized generation scopes.',
     icon: 'compass',
   },
   {
     id: 'feedback',
-    title: 'Feedback & Support',
+    title: 'Send feedback',
     subtitle: 'Share ideas or report issues.',
     icon: 'message-square',
     isExternalLink: true,
   },
   {
     id: 'about',
-    title: 'About & System',
+    title: 'About',
     subtitle: 'App overview, privacy, & danger zone.',
     icon: 'info',
   },
-];
-
-const PALETTE = [
-  '#EF4444', '#F97316', '#F59E0B', '#84CC16',
-  '#10B981', '#14B8A6', '#3B82F6', '#6366F1',
-  '#8B5CF6', '#EC4899', '#64748B', '#78716C',
 ];
 
 const LIGHT_SWATCHES = new Set(['#F59E0B', '#84CC16']);
 
 export default function SettingsScreen() {
   const colors = useColors();
-  const insets = useSafeAreaInsets();
+  const edges = useEdges();
   const { width } = useWindowDimensions();
   const isDesktop = width >= 768;
 
-  const { categories, scripts, goals, createCategory, updateCategory, deleteCategory, importData, exportData } = useData();
+  const { folders, categories, scripts, goals, todos, createCategory, updateCategory, deleteCategory, importData, exportData, resetData } = useData();
+  const { account, sleeping, syncing } = useCms();
+  const { hasAI } = useAI();
+  const syncBar = useSyncBarInset();
+  const { open } = useLocalSearchParams<{ open?: string }>();
 
   const [activeWorkspace, setActiveWorkspace] = useState<WorkspaceTab>(isDesktop ? 'import_export' : 'menu');
   const [searchQuery, setSearchQuery] = useState('');
+
+  // "Sign in" on the sync bar and "Set up AI" open their page directly.
+  useFocusEffect(useCallback(() => {
+    if (open !== 'cms' && open !== 'ai_providers') return;
+    setActiveWorkspace(open);
+    router.setParams({ open: undefined });
+  }, [open]));
+  // Next time, the gear opens the list again.
+  useFocusEffect(useCallback(() => () => { if (!isDesktop) setActiveWorkspace('menu'); }, [isDesktop]));
+
+  const atMenu = isDesktop || activeWorkspace === 'menu';
+  // Android's back gesture first returns to the settings list.
+  useFocusEffect(useCallback(() => {
+    if (atMenu || Platform.OS === 'web') return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => { setActiveWorkspace('menu'); return true; });
+    return () => sub.remove();
+  }, [atMenu]));
 
   const [exporting, setExporting] = useState(false);
   const [importing, setImporting] = useState(false);
@@ -120,8 +149,6 @@ export default function SettingsScreen() {
   const [catColor, setCatColor] = useState(PALETTE[0]);
   const [nameTouched, setNameTouched] = useState(false);
 
-  const topInset = Platform.OS === 'web' ? 67 : insets.top;
-  const bottomInset = Platform.OS === 'web' ? 34 : insets.bottom;
 
   const handleOpenFeedback = async () => {
     try {
@@ -225,7 +252,7 @@ export default function SettingsScreen() {
   const handleDownloadTemplate = async () => {
     setDownloadingTemplate(true);
     try {
-      const fileUri = await generateSampleExcel({ categories, goals });
+      const fileUri = await generateSampleExcel({ folders, categories, goals });
       if (await Sharing.isAvailableAsync()) {
         await Sharing.shareAsync(fileUri, {
           UTI: 'org.openxmlformats.spreadsheetml.sheet',
@@ -245,14 +272,14 @@ export default function SettingsScreen() {
   };
 
   const handleExport = async () => {
-    if (scripts.length === 0 && categories.length === 0 && goals.length === 0) {
+    if (scripts.length === 0 && categories.length === 0 && goals.length === 0 && todos.length === 0) {
       Alert.alert('Nothing to export yet', 'Add some scripts, goals, or categories first.');
       return;
     }
     setExporting(true);
     try {
       const data = exportData();
-      const fileUri = exportToExcel(data);
+      const fileUri = await exportToExcel(data);
       if (await Sharing.isAvailableAsync()) {
         await Sharing.shareAsync(fileUri, {
           UTI: 'org.openxmlformats.spreadsheetml.sheet',
@@ -263,6 +290,7 @@ export default function SettingsScreen() {
         Alert.alert('Sharing unavailable', 'This device can’t share files. Try again from a supported device.');
       }
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      if (sleeping.missing) Alert.alert('Older scripts not included', `${sleeping.missing} older completed scripts are only in CMS. Load them from Scripts, Archived, then export again to include them.`);
     } catch (e: any) {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
       Alert.alert('Export failed', e.message ?? 'Something went wrong. Please try again.');
@@ -285,7 +313,7 @@ export default function SettingsScreen() {
       }
 
       const fileUri = result.assets[0].uri;
-      const validation = await validateExcelFile(fileUri, scripts, categories, goals);
+      const validation = await validateExcelFile(fileUri, scripts, categories, goals, folders);
 
       if (!validation.valid) {
         const errorList = validation.errors.slice(0, 10).join('\n');
@@ -336,10 +364,12 @@ export default function SettingsScreen() {
   };
 
   const handleResetApp = async () => {
+    if (syncing) { Alert.alert('Sync running', 'Wait for the sync to finish, then try again.'); return; }
     try {
-      await AsyncStorage.clear();
+      if (account) await forgetCmsLogin();
+      await resetData();
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      Alert.alert('App Reset Complete', 'All local data has been erased. Please reload the app to start fresh.');
+      Alert.alert('App Reset Complete', `Everything on this phone has been erased.${account ? ' Your scripts in CMS are still there.' : ''} Close and reopen the app to start fresh.`);
     } catch (e: any) {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
       Alert.alert('Reset Failed', e?.message ?? 'Could not clear local storage.');
@@ -365,17 +395,16 @@ export default function SettingsScreen() {
   // Helper to render workspace detail content
   const renderWorkspaceDetail = () => {
     switch (activeWorkspace) {
+      case 'cms':
+        return (
+          <View style={styles.workspaceSection}>
+            <CmsAccountWorkspace />
+          </View>
+        );
+
       case 'appearance':
         return (
           <View style={styles.workspaceSection}>
-            <View style={styles.workspaceHeaderBox}>
-              <Text style={[styles.workspaceTitle, { color: colors.foreground, fontFamily: 'Inter_700Bold' }]}>
-                Appearance & Theme
-              </Text>
-              <Text style={[styles.workspaceSubTitle, { color: colors.mutedForeground, fontFamily: 'Inter_400Regular' }]}>
-                Customize application theme mode and dark mode preferences
-              </Text>
-            </View>
             <DarkModeDropdown variant="card" />
           </View>
         );
@@ -383,14 +412,6 @@ export default function SettingsScreen() {
       case 'import_export':
         return (
           <View style={styles.workspaceSection}>
-            <View style={styles.workspaceHeaderBox}>
-              <Text style={[styles.workspaceTitle, { color: colors.foreground, fontFamily: 'Inter_700Bold' }]}>
-                Import & Export
-              </Text>
-              <Text style={[styles.workspaceSubTitle, { color: colors.mutedForeground, fontFamily: 'Inter_400Regular' }]}>
-                Manage your data backups, spreadsheets, and sample templates
-              </Text>
-            </View>
             <ImportExportWorkspace
               onExport={handleExport}
               onImport={handleImport}
@@ -418,14 +439,6 @@ export default function SettingsScreen() {
       case 'ai_providers':
         return (
           <View style={styles.workspaceSection}>
-            <View style={styles.workspaceHeaderBox}>
-              <Text style={[styles.workspaceTitle, { color: colors.foreground, fontFamily: 'Inter_700Bold' }]}>
-                AI Providers
-              </Text>
-              <Text style={[styles.workspaceSubTitle, { color: colors.mutedForeground, fontFamily: 'Inter_400Regular' }]}>
-                Configure external models and API connections
-              </Text>
-            </View>
             <AIProvidersSettings />
           </View>
         );
@@ -433,31 +446,20 @@ export default function SettingsScreen() {
       case 'ai_niches':
         return (
           <View style={styles.workspaceSection}>
-            <View style={styles.workspaceHeaderBox}>
-              <Text style={[styles.workspaceTitle, { color: colors.foreground, fontFamily: 'Inter_700Bold' }]}>
-                AI Content Niches
-              </Text>
-              <Text style={[styles.workspaceSubTitle, { color: colors.mutedForeground, fontFamily: 'Inter_400Regular' }]}>
-                Specialized generation scopes and audience rules
-              </Text>
-            </View>
-            <ContentNichesSettings />
+            {hasAI ? <ContentNichesSettings /> : (
+              <View style={{ gap: 16 }}>
+                <Text style={[styles.footnote, { color: colors.mutedForeground }]}>Niches tell the AI who you write for, and give you a fresh idea every day. Add an AI provider first.</Text>
+                <Button label="Set up AI" onPress={() => setActiveWorkspace('ai_providers')} />
+              </View>
+            )}
           </View>
         );
 
       case 'about':
         return (
           <View style={styles.workspaceSection}>
-            <View style={styles.workspaceHeaderBox}>
-              <Text style={[styles.workspaceTitle, { color: colors.foreground, fontFamily: 'Inter_700Bold' }]}>
-                About & System
-              </Text>
-              <Text style={[styles.workspaceSubTitle, { color: colors.mutedForeground, fontFamily: 'Inter_400Regular' }]}>
-                Data overview, offline storage rules, and app maintenance
-              </Text>
-            </View>
             <AboutWorkspace
-              scriptCount={scripts.length}
+              scriptCount={scripts.length + sleeping.missing}
               goalCount={goals.length}
               categoryCount={categories.length}
               onResetApp={handleResetApp}
@@ -469,82 +471,22 @@ export default function SettingsScreen() {
       default:
         return (
           <View style={styles.menuWorkspaceContainer}>
-            {/* Appearance & Theme section directly on main settings page */}
-            <Text style={[styles.menuSectionHeader, { color: colors.mutedForeground, fontFamily: 'Inter_600SemiBold' }]}>
-              APPEARANCE & THEME
-            </Text>
-            <DarkModeDropdown variant="card" />
-
-            <Text style={[styles.menuSectionHeader, { color: colors.mutedForeground, fontFamily: 'Inter_600SemiBold', marginTop: 12 }]}>
-              WORKSPACES
-            </Text>
-            <View style={[styles.menuCardGroup, { backgroundColor: colors.card, borderColor: colors.border, borderRadius: colors.radius }]}>
-              {filteredWorkspaceItems.map((item, idx) => (
-                <Pressable
-                  key={item.id}
-                  onPress={() => selectWorkspace(item.id)}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Open ${item.title}`}
-                  style={({ pressed }) => [
-                    styles.menuRow,
-                    {
-                      borderBottomColor: colors.border,
-                      borderBottomWidth: idx < filteredWorkspaceItems.length - 1 ? 1 : 0,
-                      backgroundColor: pressed ? colors.muted : 'transparent',
-                    },
-                  ]}
-                >
-                  <View style={[styles.menuIconCircle, { backgroundColor: item.isExternalLink ? '#8B5CF6' + '1A' : colors.primary + '18' }]}>
-                    <Feather name={item.icon} size={18} color={item.isExternalLink ? '#8B5CF6' : colors.primary} />
-                  </View>
-                  <View style={styles.menuTextContent}>
-                    <Text style={[styles.menuTitle, { color: colors.foreground, fontFamily: 'Inter_600SemiBold' }]}>
-                      {item.title}
-                    </Text>
-                    <Text style={[styles.menuSubtitle, { color: colors.mutedForeground, fontFamily: 'Inter_400Regular' }]}>
-                      {item.subtitle}
-                    </Text>
-                  </View>
-                  <Feather
-                    name={item.isExternalLink ? 'external-link' : 'chevron-right'}
-                    size={18}
-                    color={item.isExternalLink ? '#8B5CF6' : colors.mutedForeground}
+            <DarkModeDropdown variant="segmented" />
+            {[filteredWorkspaceItems.filter(i => i.id === 'cms'), filteredWorkspaceItems.filter(i => i.id !== 'cms' && i.id !== 'appearance')].map((items, g) => items.length > 0 && (
+              <View key={g} style={[styles.menuCardGroup, { backgroundColor: colors.card }]}>
+                {items.map((item, i) => (
+                  <Row
+                    key={item.id} icon={item.icon} label={item.title} last={i === items.length - 1} onPress={() => selectWorkspace(item.id)}
+                    value={item.id === 'cms' ? (account ? (account.ended ? 'Sign in again' : 'Signed in') : 'Not signed in') : undefined}
+                    right={item.isExternalLink ? <Feather name="external-link" size={16} color={colors.notStarted} /> : undefined}
                   />
-                </Pressable>
-              ))}
-            </View>
+                ))}
+              </View>
+            ))}
 
-            {/* Quick System Summary Card */}
-            <View style={[styles.quickAboutCard, { backgroundColor: colors.card, borderColor: colors.border, borderRadius: colors.radius }]}>
-              <View style={styles.quickAboutHeader}>
-                <Feather name="info" size={16} color={colors.primary} />
-                <Text style={[styles.quickAboutTitle, { color: colors.foreground, fontFamily: 'Inter_600SemiBold' }]}>
-                  About ScriptVault
-                </Text>
-              </View>
-              <Text style={[styles.quickAboutText, { color: colors.mutedForeground, fontFamily: 'Inter_400Regular' }]}>
-                Obsidian Prime v2.4.1. Crafted for high-performance AI workflows. All local data is encrypted.
-              </Text>
-              <View style={styles.quickLinkRow}>
-                <Pressable onPress={() => selectWorkspace('about')}>
-                  <Text style={[styles.quickLink, { color: colors.primary, fontFamily: 'Inter_500Medium' }]}>
-                    Privacy Policy
-                  </Text>
-                </Pressable>
-                <Text style={{ color: colors.mutedForeground }}>•</Text>
-                <Pressable onPress={() => selectWorkspace('about')}>
-                  <Text style={[styles.quickLink, { color: colors.primary, fontFamily: 'Inter_500Medium' }]}>
-                    Terms of Service
-                  </Text>
-                </Pressable>
-                <Text style={{ color: colors.mutedForeground }}>•</Text>
-                <Pressable onPress={handleOpenFeedback}>
-                  <Text style={[styles.quickLink, { color: '#8B5CF6', fontFamily: 'Inter_500Medium' }]}>
-                    Feedback Form
-                  </Text>
-                </Pressable>
-              </View>
-            </View>
+            <CmsPromoCard />
+
+            <Text style={[styles.footnote, { color: colors.mutedForeground }]}>Your scripts are stored on this phone. They go to CMS only if you sign in and tap Sync.</Text>
           </View>
         );
     }
@@ -552,90 +494,18 @@ export default function SettingsScreen() {
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
-      {/* Top Main Navigation Header */}
-      <View
-        style={[
-          styles.mainHeader,
-          {
-            paddingTop: topInset + 12,
-            borderBottomColor: colors.border,
-            borderBottomWidth: activeWorkspace !== 'menu' && !isDesktop ? 1 : 0,
-          },
-        ]}
-      >
-        <View style={styles.headerTitleRow}>
-          {activeWorkspace !== 'menu' && !isDesktop ? (
-            <Pressable
-              onPress={() => selectWorkspace('menu')}
-              accessibilityRole="button"
-              accessibilityLabel="Back to Settings menu"
-              hitSlop={8}
-              style={({ pressed }) => [
-                styles.backBtn,
-                { backgroundColor: colors.muted, opacity: pressed ? 0.7 : 1, borderRadius: colors.radius },
-              ]}
-            >
-              <Feather name="arrow-left" size={20} color={colors.foreground} />
-            </Pressable>
-          ) : (
-            <View style={[styles.headerGearCircle, { backgroundColor: colors.primary + '18' }]}>
-              <Feather name="sliders" size={20} color={colors.primary} />
-            </View>
-          )}
-
-          <Text style={[styles.pageTitle, { color: colors.foreground, fontFamily: 'Inter_700Bold', flex: 1 }]} numberOfLines={1}>
-            {currentHeaderTitle}
-          </Text>
-
-          {/* Top Header Dark Mode Switcher Dropdown */}
-          <DarkModeDropdown variant="dropdown" showLabel={isDesktop} />
-
-          {/* Top Header "+ Add" action when viewing Categories workspace on mobile */}
-          {activeWorkspace === 'categories' && !isDesktop && (
-            <Pressable
-              onPress={openCreate}
-              accessibilityRole="button"
-              accessibilityLabel="Add category"
-              hitSlop={6}
-              style={({ pressed }) => [
-                styles.headerAddBtn,
-                { backgroundColor: '#F59E0B', opacity: pressed ? 0.8 : 1 },
-              ]}
-            >
-              <Feather name="plus" size={14} color="#0F172A" />
-              <Text style={{ color: '#0F172A', fontFamily: 'Inter_700Bold', fontSize: 13 }}>
-                Add
-              </Text>
-            </Pressable>
-          )}
-        </View>
-
-        {/* Global Settings Search Bar */}
-        <View
-          style={[
-            styles.searchBar,
-            {
-              backgroundColor: colors.muted,
-              borderColor: colors.border,
-              borderRadius: colors.radius,
-            },
-          ]}
-        >
-          <Feather name="search" size={16} color={colors.mutedForeground} />
-          <TextInput
-            style={[styles.searchInput, { color: colors.foreground, fontFamily: 'Inter_400Regular' }]}
-            placeholder="Search settings..."
-            placeholderTextColor={colors.mutedForeground}
-            value={searchQuery}
-            onChangeText={setSearchQuery}
-          />
-          {searchQuery.length > 0 && (
-            <Pressable onPress={() => setSearchQuery('')} hitSlop={6}>
-              <Feather name="x" size={16} color={colors.mutedForeground} />
-            </Pressable>
-          )}
-        </View>
+      <View style={[styles.mainHeader, { paddingTop: edges.top + 6 }]}>
+        <IconButton icon="chevron-left" label="Back" onPress={() => (atMenu ? router.back() : setActiveWorkspace('menu'))} />
+        <View style={{ flex: 1 }} />
       </View>
+      <Text accessibilityRole="header" style={[styles.pageTitle, { color: colors.foreground }]}>{currentHeaderTitle}</Text>
+      {atMenu && (
+        <View style={[styles.searchBar, { backgroundColor: colors.card }]}>
+          <Feather name="search" size={17} color={colors.mutedForeground} />
+          <TextInput style={[styles.searchInput, { color: colors.foreground }]} placeholder="Search settings" placeholderTextColor={colors.mutedForeground} accessibilityLabel="Search settings" value={searchQuery} onChangeText={setSearchQuery} />
+          {searchQuery.length > 0 && <Pressable onPress={() => setSearchQuery('')} hitSlop={14} accessibilityRole="button" accessibilityLabel="Clear search"><Feather name="x-circle" size={17} color={colors.mutedForeground} /></Pressable>}
+        </View>
+      )}
 
       {/* Body Content Layout */}
       {isDesktop ? (
@@ -643,16 +513,9 @@ export default function SettingsScreen() {
         <View style={styles.desktopLayout}>
           {/* Left Sidebar Menu */}
           <View style={[styles.sidebar, { borderRightColor: colors.border, borderRightWidth: 1 }]}>
-            <Text style={[styles.menuSectionHeader, { color: colors.mutedForeground, fontFamily: 'Inter_600SemiBold' }]}>
-              THEME
-            </Text>
             <View style={{ marginBottom: 16 }}>
               <DarkModeDropdown variant="segmented" />
             </View>
-
-            <Text style={[styles.menuSectionHeader, { color: colors.mutedForeground, fontFamily: 'Inter_600SemiBold' }]}>
-              WORKSPACES
-            </Text>
             {filteredWorkspaceItems.map(item => {
               const isActive = activeWorkspace === item.id;
               return (
@@ -677,13 +540,13 @@ export default function SettingsScreen() {
                   <Feather
                     name={item.icon}
                     size={18}
-                    color={item.isExternalLink ? '#8B5CF6' : isActive ? colors.primary : colors.mutedForeground}
+                    color={item.isExternalLink ? colors.primary : isActive ? colors.primary : colors.mutedForeground}
                   />
                   <Text
                     style={[
                       styles.sidebarItemTitle,
                       {
-                        color: item.isExternalLink ? '#8B5CF6' : isActive ? colors.foreground : colors.mutedForeground,
+                        color: item.isExternalLink ? colors.primary : isActive ? colors.foreground : colors.mutedForeground,
                         fontFamily: isActive ? 'Inter_600SemiBold' : 'Inter_400Regular',
                         flex: 1,
                       },
@@ -692,7 +555,7 @@ export default function SettingsScreen() {
                     {item.title}
                   </Text>
                   {item.isExternalLink && (
-                    <Feather name="external-link" size={14} color="#8B5CF6" />
+                    <Feather name="external-link" size={14} color={colors.primary} />
                   )}
                 </Pressable>
               );
@@ -704,7 +567,7 @@ export default function SettingsScreen() {
             style={styles.desktopContentArea}
             contentContainerStyle={{
               padding: 24,
-              paddingBottom: bottomInset + 80,
+              paddingBottom: edges.tabs + 32 + syncBar,
             }}
             showsVerticalScrollIndicator={false}
           >
@@ -717,7 +580,7 @@ export default function SettingsScreen() {
           contentContainerStyle={{
             paddingHorizontal: 16,
             paddingTop: 16,
-            paddingBottom: bottomInset + 100,
+            paddingBottom: edges.tabs + 32 + syncBar,
           }}
           showsVerticalScrollIndicator={false}
         >
@@ -727,7 +590,7 @@ export default function SettingsScreen() {
 
       {/* Category Creation / Editing Modal */}
       <Modal visible={modalVisible} animationType="slide" presentationStyle="formSheet" onRequestClose={() => setModalVisible(false)}>
-        <View style={[styles.modalContainer, { backgroundColor: colors.background }]}>
+        <View style={[styles.modalContainer, { paddingTop: edges.top }, { backgroundColor: colors.background }]}>
           <View style={[styles.modalHeader, { borderBottomColor: colors.border }]}>
             <Pressable onPress={() => setModalVisible(false)} accessibilityRole="button" accessibilityLabel="Close" hitSlop={8}>
               <Feather name="x" size={22} color={colors.mutedForeground} />
@@ -845,131 +708,15 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
-  mainHeader: {
-    paddingHorizontal: 20,
-    paddingBottom: 14,
-    gap: 14,
-  },
-  headerTitleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  headerGearCircle: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  backBtn: {
-    width: 38,
-    height: 38,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  pageTitle: {
-    fontSize: 26,
-    fontWeight: '700',
-  },
-  headerAddBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 16,
-  },
-  searchBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderWidth: 1,
-  },
-  searchInput: {
-    flex: 1,
-    fontSize: 14,
-    padding: 0,
-  },
-  menuWorkspaceContainer: {
-    gap: 16,
-  },
-  menuSectionHeader: {
-    fontSize: 11,
-    letterSpacing: 1,
-    marginBottom: 4,
-    paddingHorizontal: 4,
-  },
-  menuCardGroup: {
-    borderWidth: 1,
-    overflow: 'hidden',
-  },
-  menuRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 16,
-    gap: 14,
-  },
-  menuIconCircle: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  menuTextContent: {
-    flex: 1,
-    gap: 3,
-  },
-  menuTitle: {
-    fontSize: 16,
-  },
-  menuSubtitle: {
-    fontSize: 13,
-  },
-  quickAboutCard: {
-    padding: 18,
-    borderWidth: 1,
-    gap: 10,
-    marginTop: 8,
-  },
-  quickAboutHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  quickAboutTitle: {
-    fontSize: 15,
-  },
-  quickAboutText: {
-    fontSize: 13,
-    lineHeight: 19,
-  },
-  quickLinkRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flexWrap: 'wrap',
-    gap: 8,
-    marginTop: 2,
-  },
-  quickLink: {
-    fontSize: 13,
-  },
+  mainHeader: { flexDirection: 'row', paddingHorizontal: 8 },
+  pageTitle: { fontSize: 32, lineHeight: 42, letterSpacing: -0.9, paddingHorizontal: 20, paddingBottom: 12, fontFamily: 'Inter_700Bold' },
+  searchBar: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 46, marginHorizontal: 16, marginBottom: 4, paddingHorizontal: 14, borderRadius: 14 },
+  searchInput: { flex: 1, fontSize: 16, minHeight: 46, fontFamily: 'Inter_400Regular' },
+  menuWorkspaceContainer: { gap: 16 },
+  footnote: { fontSize: 13, lineHeight: 19, paddingHorizontal: 4, fontFamily: 'Inter_400Regular' },
+  menuCardGroup: { borderRadius: 18, paddingHorizontal: 16 },
   workspaceSection: {
     gap: 20,
-  },
-  workspaceHeaderBox: {
-    gap: 4,
-  },
-  workspaceTitle: {
-    fontSize: 24,
-  },
-  workspaceSubTitle: {
-    fontSize: 13,
-    lineHeight: 18,
   },
   desktopLayout: {
     flex: 1,
@@ -1010,7 +757,6 @@ const styles = StyleSheet.create({
   },
   fieldLabel: {
     fontSize: 12,
-    textTransform: 'uppercase',
     letterSpacing: 0.5,
   },
   inputField: {

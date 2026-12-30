@@ -377,7 +377,6 @@ const styles = StyleSheet.create({
     fontSize: 12,
     opacity: 0.8,
     marginBottom: 2,
-    textTransform: 'uppercase',
     letterSpacing: 0.5,
   },
   headerDate: {
@@ -420,7 +419,6 @@ const styles = StyleSheet.create({
   selectorTitle: {
     fontSize: 12,
     fontFamily: 'Inter_600SemiBold',
-    textTransform: 'uppercase',
     marginBottom: 8,
     textAlign: 'center',
   },

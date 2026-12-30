@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
@@ -11,19 +11,26 @@ import {
   Inter_700Bold,
   useFonts,
 } from '@expo-google-fonts/inter';
+import { Literata_400Regular, Literata_400Regular_Italic, Literata_600SemiBold } from '@expo-google-fonts/literata';
+import { StatusBar } from 'expo-status-bar';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
-import { ThemeProvider } from '@/context/ThemeContext';
+import { ThemeProvider, useTheme } from '@/context/ThemeContext';
 import { DataProvider } from '@/context/DataContext';
+import { CmsProvider } from '@/context/CmsContext';
 import { AIProvider } from '@/context/AIContext';
+import { HomeScreenWidget } from '@/components/HomeScreenWidget';
 
 SplashScreen.preventAutoHideAsync();
 
 const queryClient = new QueryClient();
 
 function RootLayoutNav() {
+  const { colors, isDark } = useTheme();
   return (
-    <Stack screenOptions={{ headerBackTitle: 'Back' }}>
+    <>
+    <StatusBar style={isDark ? 'light' : 'dark'} />
+    <Stack screenOptions={{ headerBackTitle: 'Back', contentStyle: { backgroundColor: colors.background } }}>
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
       <Stack.Screen
         name="script/[id]"
@@ -32,7 +39,9 @@ function RootLayoutNav() {
           animation: 'slide_from_right',
         }}
       />
+      <Stack.Screen name="read/[id]" options={{ headerShown: false, animation: 'fade_from_bottom' }} />
     </Stack>
+    </>
   );
 }
 
@@ -42,14 +51,12 @@ export default function RootLayout() {
     Inter_500Medium,
     Inter_600SemiBold,
     Inter_700Bold,
+    Literata_400Regular,
+    Literata_400Regular_Italic,
+    Literata_600SemiBold,
   });
 
-  useEffect(() => {
-    if (fontsLoaded || fontError) {
-      SplashScreen.hideAsync();
-    }
-  }, [fontsLoaded, fontError]);
-
+  // DataProvider hides the splash screen once the scripts are loaded.
   if (!fontsLoaded && !fontError) return null;
 
   return (
@@ -60,9 +67,12 @@ export default function RootLayout() {
             <KeyboardProvider>
               <ThemeProvider>
                 <DataProvider>
-                  <AIProvider>
-                    <RootLayoutNav />
-                  </AIProvider>
+                  <CmsProvider>
+                    <AIProvider>
+                      <RootLayoutNav />
+                      <HomeScreenWidget />
+                    </AIProvider>
+                  </CmsProvider>
                 </DataProvider>
               </ThemeProvider>
             </KeyboardProvider>

@@ -343,10 +343,7 @@ export function AIProvidersSettings() {
   return (
     <View style={{ gap: 12 }}>
       {/* Section header */}
-      <View style={[styles.sectionHeader, { paddingHorizontal: 20 }]}>
-        <Text style={[styles.sectionTitle, { color: colors.foreground, fontFamily: 'Inter_600SemiBold' }]}>
-          AI Providers
-        </Text>
+      <View style={styles.sectionHeader}>
         {configuredProviders.length > 0 && (
           <View style={[styles.statusBadge, { backgroundColor: '#10B981' + '18' }]}>
             <View style={[styles.statusDot, { backgroundColor: '#10B981' }]} />
@@ -359,7 +356,7 @@ export function AIProvidersSettings() {
 
       {/* Provider list card */}
       <View
-        style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border, borderRadius: colors.radius, marginHorizontal: 16, padding: 0, overflow: 'hidden' }]}
+        style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border, borderRadius: colors.radius, padding: 0, overflow: 'hidden' }]}
       >
         {ALL_METAS.map((meta, idx) => {
           const cfg = settings.providers[meta.key];
@@ -435,7 +432,7 @@ export function AIProvidersSettings() {
             backgroundColor: colors.primary + '12',
             borderColor: colors.primary + '35',
             borderRadius: colors.radius,
-            marginHorizontal: 16,
+            
           },
         ]}
       >

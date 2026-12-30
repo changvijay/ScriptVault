@@ -121,7 +121,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   title: {
-    fontSize: 14,
+    fontSize: 16,
     flex: 1,
     letterSpacing: -0.2,
   },

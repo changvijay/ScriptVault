@@ -31,6 +31,8 @@ import {
   saveActionsPreferences,
 } from '@/services/ai/storage';
 import * as Haptics from 'expo-haptics';
+import { useEdges } from '@/components/ui';
+import { readingType } from '@/services/reading';
 
 const ALL_DEFAULT_ACTIONS: AIAction[] = [
   'trend_idea',
@@ -153,7 +155,7 @@ function DraggableActionButton({
               : pressed
               ? colors.primary + '60'
               : colors.border,
-            borderRadius: 12,
+            borderRadius: 21,
             opacity: pressed ? 0.9 : 1,
           },
         ]}
@@ -184,6 +186,7 @@ function SavePromptModal({
   onClose: () => void;
   onSave: (label: string, emoji: string, prompt: string) => void;
 }) {
+  const edges = useEdges();
   const colors = useColors();
   const [label, setLabel] = useState('');
   const [emoji, setEmoji] = useState(EMOJI_PALETTE[0]);
@@ -216,7 +219,7 @@ function SavePromptModal({
       presentationStyle="formSheet"
       onRequestClose={onClose}
     >
-      <View style={[styles.modalRoot, { backgroundColor: colors.background }]}>
+      <View style={[styles.modalRoot, { paddingTop: edges.top, paddingBottom: edges.bottom, backgroundColor: colors.background }]}>
         <View style={[styles.modalHeader, { borderBottomColor: colors.border }]}>
           <Pressable onPress={onClose} hitSlop={10}>
             <Feather name="x" size={22} color={colors.mutedForeground} />
@@ -391,6 +394,7 @@ function ManageActionsModal({
   onClose: () => void;
   onUpdatePrefs: (next: AIActionsPreferences) => void;
 }) {
+  const edges = useEdges();
   const colors = useColors();
 
   const handleMoveUp = (index: number) => {
@@ -458,7 +462,7 @@ function ManageActionsModal({
       presentationStyle="pageSheet"
       onRequestClose={onClose}
     >
-      <View style={[styles.modalRoot, { backgroundColor: colors.background }]}>
+      <View style={[styles.modalRoot, { paddingTop: edges.top, paddingBottom: edges.bottom, backgroundColor: colors.background }]}>
         <View style={[styles.modalHeader, { borderBottomColor: colors.border }]}>
           <Text
             style={[
@@ -641,6 +645,7 @@ function ResultModal({
   onDiscard: () => void;
   onRegenerate: () => void;
 }) {
+  const edges = useEdges();
   const colors = useColors();
 
   return (
@@ -650,7 +655,7 @@ function ResultModal({
       presentationStyle="pageSheet"
       onRequestClose={onDiscard}
     >
-      <View style={[styles.modalRoot, { backgroundColor: colors.background }]}>
+      <View style={[styles.modalRoot, { paddingTop: edges.top, paddingBottom: edges.bottom, backgroundColor: colors.background }]}>
         {/* Header */}
         <View style={[styles.modalHeader, { borderBottomColor: colors.border }]}>
           <Pressable onPress={onDiscard} hitSlop={10}>
@@ -711,12 +716,8 @@ function ResultModal({
             <Text
               selectable
               style={[
-                styles.resultText,
-                {
-                  color: colors.foreground,
-                  fontFamily: 'Inter_400Regular',
-                  lineHeight: 24,
-                },
+                readingType(result, 18),
+                { color: colors.foreground },
               ]}
             >
               {result}
@@ -814,7 +815,7 @@ function ResultModal({
                     },
                   ]}
                 >
-                  ❌ Discard
+                  Discard
                 </Text>
               </Pressable>
               <Pressable
@@ -839,7 +840,7 @@ function ResultModal({
                     },
                   ]}
                 >
-                  Accept & Save
+                  Use this
                 </Text>
               </Pressable>
             </>
@@ -1053,7 +1054,7 @@ export function AIAssistant({ scriptContent, onAccept }: Props) {
             { color: colors.foreground, fontFamily: 'Inter_600SemiBold' },
           ]}
         >
-          AI Assistant
+          Set up AI first
         </Text>
         <Text
           style={[
@@ -1061,8 +1062,7 @@ export function AIAssistant({ scriptContent, onAccept }: Props) {
             { color: colors.mutedForeground, fontFamily: 'Inter_400Regular' },
           ]}
         >
-          Configure an AI provider in Settings → AI Providers to unlock script
-          enhancement actions.
+          Add an AI provider in Settings to improve, shorten or translate this script.
         </Text>
       </View>
     );
@@ -1070,12 +1070,8 @@ export function AIAssistant({ scriptContent, onAccept }: Props) {
 
   return (
     <View style={{ gap: 12 }}>
-      {/* Action buttons scroll with hold and swipe to sort */}
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.actionsScroll}
-      >
+      {/* Hold and swipe sideways to sort */}
+      <View style={styles.actionsScroll}>
         {visibleButtons.map((button, index) => (
           <DraggableActionButton
             key={button.id}
@@ -1114,7 +1110,7 @@ export function AIAssistant({ scriptContent, onAccept }: Props) {
             Manage
           </Text>
         </Pressable>
-      </ScrollView>
+      </View>
 
       {/* Custom prompt input + Save Prompt bookmark button */}
       <View
@@ -1128,7 +1124,7 @@ export function AIAssistant({ scriptContent, onAccept }: Props) {
             styles.customInput,
             { color: colors.foreground, fontFamily: 'Inter_400Regular' },
           ]}
-          placeholder="Ask AI to do something else..."
+          placeholder="Ask for something else"
           placeholderTextColor={colors.mutedForeground}
           value={customInput}
           onChangeText={setCustomInput}
@@ -1242,21 +1238,22 @@ const styles = StyleSheet.create({
 
   actionsScroll: {
     flexDirection: 'row',
-    gap: 10,
+    flexWrap: 'wrap',
+    gap: 8,
     alignItems: 'center',
   },
   actionBtn: {
     flexDirection: 'row',
     alignItems: 'center',
+    minHeight: 42,
     paddingHorizontal: 14,
     paddingVertical: 8,
-    borderWidth: 1,
     gap: 6,
   },
   manageBtn: {
     paddingHorizontal: 12,
   },
-  actionLabel: { fontSize: 12 },
+  actionLabel: { fontSize: 14 },
 
   customInputWrap: {
     flexDirection: 'row',
@@ -1382,7 +1379,6 @@ const styles = StyleSheet.create({
   },
   errorTitle: { fontSize: 18, textAlign: 'center' },
   errorMsg: { fontSize: 14, lineHeight: 21, textAlign: 'center' },
-  resultText: { fontSize: 15 },
   modalFooter: {
     flexDirection: 'row',
     gap: 8,

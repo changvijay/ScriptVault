@@ -1,0 +1,9 @@
+{
+  "name": "@workspace/expo-root-cli",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Lets `npx expo ...` run from the repo root by forwarding to artifacts/mobile",
+  "bin": {
+    "expo": "./bin.js"
+  }
+}

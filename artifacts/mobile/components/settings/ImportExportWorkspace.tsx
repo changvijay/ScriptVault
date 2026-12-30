@@ -38,7 +38,7 @@ export function ImportExportWorkspace({
         ]}
       >
         <Text style={[styles.cardTitle, { color: colors.foreground, fontFamily: 'Inter_600SemiBold' }]}>
-          Backup & Restore Data
+          Backup
         </Text>
         <Text style={[styles.cardDesc, { color: colors.mutedForeground, fontFamily: 'Inter_400Regular' }]}>
           Export your complete library of scripts, categories, and goals to Microsoft Excel format (.xlsx) or restore data from a backup spreadsheet.
@@ -112,9 +112,9 @@ export function ImportExportWorkspace({
         {/* Sample Template Box */}
         <View style={[styles.templateBox, { borderTopColor: colors.border }]}>
           <View style={styles.templateTextRow}>
-            <Feather name="file-text" size={18} color="#8B5CF6" />
+            <Feather name="file-text" size={18} color={colors.primary} />
             <Text style={[styles.templateTitle, { color: colors.foreground, fontFamily: 'Inter_600SemiBold' }]}>
-              Sample Template
+              Sample template
             </Text>
           </View>
           <Text style={[styles.templateDesc, { color: colors.mutedForeground, fontFamily: 'Inter_400Regular' }]}>
@@ -129,19 +129,19 @@ export function ImportExportWorkspace({
             style={({ pressed }) => [
               styles.templateBtn,
               {
-                backgroundColor: pressed ? '#8B5CF6' + '25' : '#8B5CF6' + '15',
-                borderColor: '#8B5CF6' + '40',
+                backgroundColor: pressed ? colors.primary + '25' : colors.primary + '15',
+                borderColor: colors.primary + '40',
                 borderRadius: colors.radius,
                 opacity: busy && !downloadingTemplate ? 0.5 : 1,
               },
             ]}
           >
             {downloadingTemplate ? (
-              <ActivityIndicator size="small" color="#8B5CF6" />
+              <ActivityIndicator size="small" color={colors.primary} />
             ) : (
-              <Feather name="download-cloud" size={16} color="#8B5CF6" />
+              <Feather name="download-cloud" size={16} color={colors.primary} />
             )}
-            <Text style={{ color: '#8B5CF6', fontFamily: 'Inter_600SemiBold', fontSize: 14 }}>
+            <Text style={{ color: colors.primary, fontFamily: 'Inter_600SemiBold', fontSize: 14 }}>
               {downloadingTemplate ? 'Preparing Template…' : 'Download Sample Template'}
             </Text>
           </Pressable>
@@ -154,22 +154,22 @@ export function ImportExportWorkspace({
           styles.card,
           styles.warningCard,
           {
-            backgroundColor: '#F59E0B' + '0F',
-            borderColor: '#F59E0B' + '35',
+            backgroundColor: colors.primary + '0F',
+            borderColor: colors.primary + '35',
             borderRadius: colors.radius,
           },
         ]}
       >
         <View style={styles.warningHeader}>
-          <View style={[styles.warningIconCircle, { backgroundColor: '#F59E0B' + '25' }]}>
-            <Feather name="info" size={18} color="#F59E0B" />
+          <View style={[styles.warningIconCircle, { backgroundColor: colors.primary + '25' }]}>
+            <Feather name="info" size={18} color={colors.primary} />
           </View>
-          <Text style={[styles.warningTitle, { color: '#F59E0B', fontFamily: 'Inter_600SemiBold' }]}>
-            Data Overwrite Warning
+          <Text style={[styles.warningTitle, { color: colors.primary, fontFamily: 'Inter_600SemiBold' }]}>
+            Before you import
           </Text>
         </View>
         <Text style={[styles.warningText, { color: colors.mutedForeground, fontFamily: 'Inter_400Regular' }]}>
-          Importing data with existing IDs will safely add entries alongside your current library without overwriting existing scripts. Please ensure you have exported a backup before proceeding with large batch imports.
+          Imported scripts are added next to the ones you have. Nothing is overwritten. For a large file, export a backup first.
         </Text>
       </View>
     </View>
