@@ -17,6 +17,8 @@ import { CompactGoalRow } from "@/components/CompactGoalRow";
 import { EmptyState } from "@/components/EmptyState";
 import { MonthCalendar } from "@/components/MonthCalendar";
 import { DarkModeDropdown } from "@/components/DarkModeDropdown";
+import { DashboardWidgets } from "@/components/widgets/DashboardWidgets";
+import { daysUntil, isPastDue } from "@/utils/dates";
 import { router } from "expo-router";
 
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -37,7 +39,7 @@ const MONTHS_SHORT = [
 
 function isOverdue(dueDate: string | null, completed: boolean): boolean {
   if (!dueDate || completed) return false;
-  return new Date(dueDate + "T23:59:59") < new Date();
+  return isPastDue(dueDate);
 }
 
 export default function DashboardScreen() {
@@ -58,7 +60,7 @@ export default function DashboardScreen() {
     const notStarted = scripts.filter((s) => s.status === "not_started").length;
     const overdue = scripts.filter((s) => {
       if (!s.deadline || s.status === "completed") return false;
-      return new Date(s.deadline) < now;
+      return isPastDue(s.deadline);
     }).length;
     const pct = total > 0 ? Math.round((completed / total) * 100) : 0;
     return { total, completed, inProgress, notStarted, overdue, pct };
@@ -98,18 +100,17 @@ export default function DashboardScreen() {
   );
 
   const upcomingDeadlines = useMemo(() => {
-    const in7 = new Date(now.getTime() + 7 * 86400000);
     return scripts
       .filter(
         (s) =>
           s.deadline &&
           s.status !== "completed" &&
-          new Date(s.deadline) >= now &&
-          new Date(s.deadline) <= in7,
+          daysUntil(s.deadline) >= 0 &&
+          daysUntil(s.deadline) <= 7,
       )
       .sort(
         (a, b) =>
-          new Date(a.deadline!).getTime() - new Date(b.deadline!).getTime(),
+          daysUntil(a.deadline!) - daysUntil(b.deadline!),
       )
       .slice(0, 3);
   }, [scripts]);
@@ -140,6 +141,7 @@ export default function DashboardScreen() {
         { paddingTop: topInset + 12, paddingBottom: bottomPad },
       ]}
       showsVerticalScrollIndicator={false}
+      keyboardShouldPersistTaps="handled"
     >
       {/* ── Header ── */}
       <Animated.View entering={FadeInUp.delay(100).springify()} style={styles.header}>
@@ -334,6 +336,11 @@ export default function DashboardScreen() {
             </View>
           </View>
         </View>
+      </Animated.View>
+
+      {/* ── Widgets ── */}
+      <Animated.View entering={FadeInUp.delay(250).springify()}>
+        <DashboardWidgets />
       </Animated.View>
 
       {/* ── Monthly Calendar (UNCHANGED) ── */}

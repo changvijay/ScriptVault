@@ -3,6 +3,7 @@ import { View, Text, Pressable, StyleSheet, Platform, Modal } from 'react-native
 import { useColors } from '@/hooks/useColors';
 import { Script, Category, ScriptStatus } from '@/types';
 import { Feather } from '@expo/vector-icons';
+import { isPastDue, parseDay } from '@/utils/dates';
 import * as Haptics from 'expo-haptics';
 
 interface Props {
@@ -32,10 +33,10 @@ export function CompactScriptRow({ script, categories, onPress, onStatusChange }
   const isOverdue =
     script.deadline &&
     script.status !== 'completed' &&
-    new Date(script.deadline) < new Date();
+    isPastDue(script.deadline);
 
   const formatDeadline = (iso: string) => {
-    const d = new Date(iso);
+    const d = parseDay(iso);
     return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
   };
 

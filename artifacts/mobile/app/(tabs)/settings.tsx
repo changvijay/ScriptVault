@@ -252,7 +252,7 @@ export default function SettingsScreen() {
     setExporting(true);
     try {
       const data = exportData();
-      const fileUri = exportToExcel(data);
+      const fileUri = await exportToExcel(data);
       if (await Sharing.isAvailableAsync()) {
         await Sharing.shareAsync(fileUri, {
           UTI: 'org.openxmlformats.spreadsheetml.sheet',

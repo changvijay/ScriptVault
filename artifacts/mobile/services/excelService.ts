@@ -87,7 +87,7 @@ function sanitizeString(v: unknown): string {
 
 // ── Export ────────────────────────────────────────────────────────────────────
 
-export function exportToExcel(payload: ExportPayload): string {
+export async function exportToExcel(payload: ExportPayload): Promise<string> {
   const { scripts, categories, goals } = payload;
 
   // Build lookups for readable names
@@ -103,8 +103,6 @@ export function exportToExcel(payload: ExportPayload): string {
     Categories: s.categoryIds.map(id => catMap.get(id) ?? id).join(', '),
     Goal: s.goalId ? (goalMap.get(s.goalId) ?? '') : '',
     Deadline: s.deadline ?? '',
-    'Voice Notes': s.voiceNotes?.length ?? 0,
-    'Attached Files': s.attachedFiles?.length ?? 0,
     Created: s.createdAt,
     Modified: s.modifiedAt,
   }));
@@ -112,7 +110,7 @@ export function exportToExcel(payload: ExportPayload): string {
   // Build workbook with a single sheet
   const wb = XLSX.utils.book_new();
   const ws = XLSX.utils.json_to_sheet(
-    scriptsData.length ? scriptsData : [{ Title: '', Notes: '', Reference: '', Status: '', Categories: '', Goal: '', Deadline: '', 'Voice Notes': 0, 'Attached Files': 0, Created: '', Modified: '' }],
+    scriptsData.length ? scriptsData : [{ Title: '', Notes: '', Reference: '', Status: '', Categories: '', Goal: '', Deadline: '', Created: '', Modified: '' }],
   );
   XLSX.utils.book_append_sheet(wb, ws, 'Scripts');
 
@@ -130,7 +128,7 @@ export function exportToExcel(payload: ExportPayload): string {
   for (let i = 0; i < binaryStr.length; i++) {
     bytes[i] = binaryStr.charCodeAt(i);
   }
-  file.write(bytes);
+  await file.write(bytes);
 
   return file.uri;
 }
@@ -283,7 +281,7 @@ export async function generateSampleExcel(options: SampleExcelOptions): Promise<
 
   const fileName = 'ScriptVault_Sample_Template.xlsx';
   const file = new File(Paths.cache, fileName);
-  file.write(bytes);
+  await file.write(bytes);
 
   return file.uri;
 }
@@ -291,7 +289,7 @@ export async function generateSampleExcel(options: SampleExcelOptions): Promise<
 
 // ── Import validation (Scripts only) ─────────────────────────────────────────
 // Required columns: Title, Notes, Status
-// Optional columns: Reference, Categories, Goal, Deadline, Voice Notes, Attached Files, Created, Modified
+// Optional columns: Reference, Categories, Goal, Deadline, Created, Modified
 
 export async function validateExcelFile(
   fileUri: string,
@@ -421,9 +419,6 @@ export async function validateExcelFile(
         deadline: toISODateOrNull(deadline),
         categoryIds,
         goalId,
-        voiceNotes: [],
-        videoNotes: [],
-        attachedFiles: [],
       });
     }
   } catch (e: any) {

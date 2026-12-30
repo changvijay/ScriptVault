@@ -6,6 +6,7 @@ import {
   FlatList,
   Pressable,
   TextInput,
+  type TextInputInstance,
   Modal,
   ScrollView,
   Alert,
@@ -13,6 +14,7 @@ import {
   KeyboardAvoidingView,
   Keyboard,
 } from 'react-native';
+import { dayKey, isPastDue, parseDay } from '@/utils/dates';
 import { useLocalSearchParams, router } from 'expo-router';
 import { useColors } from '@/hooks/useColors';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -37,13 +39,13 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 const PAGE_SIZE = 5;
 
 function formatDate(iso: string): string {
-  const d = new Date(iso);
+  const d = parseDay(iso);
   return `${MONTHS[d.getMonth()]} ${d.getDate()}`;
 }
 
 function isOverdue(dueDate: string | null, completed: boolean): boolean {
   if (!dueDate || completed) return false;
-  return new Date(dueDate + 'T23:59:59') < new Date();
+  return isPastDue(dueDate);
 }
 
 // ─── Todo row ──────────────────────────────────────────────────────────────
@@ -157,7 +159,7 @@ function TodoModal({
   const [text, setText] = useState(initial?.text ?? '');
   const [priority, setPriority] = useState<Priority>(initial?.priority ?? 'medium');
   const [dueDate, setDueDate] = useState<Date | null>(
-    initial?.dueDate ? new Date(initial.dueDate) : null,
+    initial?.dueDate ? parseDay(initial.dueDate) : null,
   );
   const [datePicker, setDatePicker] = useState(false);
 
@@ -166,7 +168,7 @@ function TodoModal({
     if (visible) {
       setText(initial?.text ?? '');
       setPriority(initial?.priority ?? 'medium');
-      setDueDate(initial?.dueDate ? new Date(initial.dueDate) : null);
+      setDueDate(initial?.dueDate ? parseDay(initial.dueDate) : null);
     }
   }, [visible]);
 
@@ -177,7 +179,7 @@ function TodoModal({
     onSave({
       text: text.trim(),
       priority,
-      dueDate: dueDate ? dueDate.toISOString().split('T')[0] : null,
+      dueDate: dueDate ? dayKey(dueDate) : null,
     });
     onClose();
   };
@@ -329,7 +331,7 @@ export default function TodosScreen() {
   const [showSearch, setShowSearch] = useState(false);
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(0);
-  const searchInputRef = useRef<TextInput>(null);
+  const searchInputRef = useRef<TextInputInstance>(null);
 
   const { prefillDate } = useLocalSearchParams<{ prefillDate?: string }>();
 
@@ -659,7 +661,7 @@ export default function TodosScreen() {
                   <Feather name="chevron-right" size={18} color={colors.foreground} />
                 </Pressable>
               </View>
-            ) : null
+            ) : undefined
           }
         />
       )}

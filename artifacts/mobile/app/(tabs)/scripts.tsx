@@ -439,7 +439,7 @@ export default function ScriptsScreen() {
                 <Feather name="chevron-right" size={18} color={colors.foreground} />
               </Pressable>
             </View>
-          ) : null
+          ) : undefined
         }
         ListEmptyComponent={
           <EmptyState

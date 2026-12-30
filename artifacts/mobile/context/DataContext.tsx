@@ -1,11 +1,13 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Script, Category, Goal, TodoItem } from '@/types';
+import { ActivityLog, DayActivity, bumpActivity, seedActivity } from '@/utils/activity';
 
 const SCRIPTS_KEY = '@scriptvault/scripts';
 const CATEGORIES_KEY = '@scriptvault/categories';
 const GOALS_KEY = '@scriptvault/goals';
 const TODOS_KEY = '@scriptvault/todos';
+const ACTIVITY_KEY = '@scriptvault/activity';
 
 export const generateId = () =>
   Date.now().toString() + Math.random().toString(36).substr(2, 9);
@@ -21,6 +23,8 @@ interface DataContextType {
   categories: Category[];
   goals: Goal[];
   todos: TodoItem[];
+  /** Per-day writing and completion counts, used by the dashboard widgets. */
+  activity: ActivityLog;
   loading: boolean;
   createScript: (data: Partial<Script>) => Promise<Script>;
   updateScript: (id: string, updates: Partial<Script>) => Promise<void>;
@@ -47,21 +51,25 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
   const [categories, setCategories] = useState<Category[]>(DEFAULT_CATEGORIES);
   const [goals, setGoals] = useState<Goal[]>([]);
   const [todos, setTodos] = useState<TodoItem[]>([]);
+  const [activity, setActivity] = useState<ActivityLog>({});
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     (async () => {
       try {
-        const [scriptsStr, catsStr, goalsStr, todosStr] = await Promise.all([
+        const [scriptsStr, catsStr, goalsStr, todosStr, activityStr] = await Promise.all([
           AsyncStorage.getItem(SCRIPTS_KEY),
           AsyncStorage.getItem(CATEGORIES_KEY),
           AsyncStorage.getItem(GOALS_KEY),
           AsyncStorage.getItem(TODOS_KEY),
+          AsyncStorage.getItem(ACTIVITY_KEY),
         ]);
         if (scriptsStr) setScripts(JSON.parse(scriptsStr));
         if (catsStr) setCategories(JSON.parse(catsStr));
         if (goalsStr) setGoals(JSON.parse(goalsStr));
         if (todosStr) setTodos(JSON.parse(todosStr));
+        if (activityStr) setActivity(JSON.parse(activityStr));
+        else if (scriptsStr) setActivity(seedActivity(JSON.parse(scriptsStr)));
       } catch (_) {
       } finally {
         setLoading(false);
@@ -78,6 +86,12 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
   const saveTodos = (data: TodoItem[]) =>
     AsyncStorage.setItem(TODOS_KEY, JSON.stringify(data));
 
+  const logActivity = async (change: Partial<DayActivity>) => {
+    const updated = bumpActivity(activity, change);
+    setActivity(updated);
+    await AsyncStorage.setItem(ACTIVITY_KEY, JSON.stringify(updated));
+  };
+
   const createScript = async (data: Partial<Script>): Promise<Script> => {
     const now = new Date().toISOString();
     const script: Script = {
@@ -89,15 +103,13 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       categoryIds: data.categoryIds ?? [],
       goalId: data.goalId,
       deadline: data.deadline ?? null,
-      voiceNotes: data.voiceNotes ?? [],
-      videoNotes: data.videoNotes ?? [],
-      attachedFiles: data.attachedFiles ?? [],
       createdAt: now,
       modifiedAt: now,
     };
     const updated = [script, ...scripts];
     setScripts(updated);
     await saveScripts(updated);
+    await logActivity({ writes: 1, done: script.status === 'completed' ? 1 : 0 });
     return script;
   };
 
@@ -107,6 +119,13 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     );
     setScripts(updated);
     await saveScripts(updated);
+
+    const before = scripts.find(s => s.id === id);
+    const after = updated.find(s => s.id === id);
+    if (!before || !after) return;
+    const wrote = before.title !== after.title || before.notes !== after.notes;
+    const done = Number(after.status === 'completed') - Number(before.status === 'completed');
+    if (wrote || done !== 0) await logActivity({ writes: wrote ? 1 : 0, done });
   };
 
   const deleteScript = async (id: string) => {
@@ -207,6 +226,8 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     const updated = todos.map(t => (t.id === id ? { ...t, completed: !t.completed } : t));
     setTodos(updated);
     await saveTodos(updated);
+    const toggled = updated.find(t => t.id === id);
+    if (toggled) await logActivity({ done: toggled.completed ? 1 : -1 });
   };
 
   const importData = async (data: {
@@ -224,9 +245,6 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
       categoryIds: s.categoryIds ?? [],
       goalId: s.goalId,
       deadline: s.deadline ?? null,
-      voiceNotes: s.voiceNotes ?? [],
-      videoNotes: s.videoNotes ?? [],
-      attachedFiles: s.attachedFiles ?? [],
       createdAt: now,
       modifiedAt: now,
     }));
@@ -244,7 +262,7 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
   return (
     <DataContext.Provider
       value={{
-        scripts, categories, goals, todos, loading,
+        scripts, categories, goals, todos, activity, loading,
         createScript, updateScript, deleteScript, deleteScripts,
         createCategory, updateCategory, deleteCategory,
         createGoal, updateGoal, deleteGoal,

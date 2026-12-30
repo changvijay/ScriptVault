@@ -4,6 +4,7 @@ import { useColors } from '@/hooks/useColors';
 import { Script, Category, ScriptStatus } from '@/types';
 import { CategoryBadge } from './CategoryBadge';
 import { Feather } from '@expo/vector-icons';
+import { isPastDue, parseDay } from '@/utils/dates';
 import * as Haptics from 'expo-haptics';
 
 interface Props {
@@ -37,12 +38,12 @@ export function ScriptCard({ script, categories, onPress, onStatusChange, select
   const isOverdue =
     script.deadline &&
     script.status !== 'completed' &&
-    new Date(script.deadline) < new Date();
+    isPastDue(script.deadline);
 
   const scriptCategories = categories.filter(c => script.categoryIds.includes(c.id));
 
   const formatDeadline = (iso: string) => {
-    const d = new Date(iso);
+    const d = parseDay(iso);
     return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
   };
 
@@ -177,17 +178,6 @@ export function ScriptCard({ script, categories, onPress, onStatusChange, select
           </Pressable>
 
           <View style={styles.footerRight}>
-            {(script.voiceNotes.length > 0 || script.videoNotes.length > 0) && (
-              <View style={styles.mediaIcons}>
-                {script.voiceNotes.length > 0 && (
-                  <Feather name="mic" size={14} color={colors.mutedForeground} />
-                )}
-                {script.videoNotes.length > 0 && (
-                  <Feather name="video" size={14} color={colors.mutedForeground} />
-                )}
-              </View>
-            )}
-            
             {script.deadline && (
               <View style={[styles.deadlineRow, { backgroundColor: isOverdue ? colors.destructive + '15' : colors.muted }]}>
                 <Feather
@@ -336,10 +326,6 @@ const styles = StyleSheet.create({
   },
   deadline: {
     fontSize: 11,
-  },
-  mediaIcons: {
-    flexDirection: 'row',
-    gap: 6,
   },
   dropdownOverlay: {
     flex: 1,

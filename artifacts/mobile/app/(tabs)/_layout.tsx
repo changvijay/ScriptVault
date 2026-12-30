@@ -5,31 +5,31 @@ import { Feather } from '@expo/vector-icons';
 import { BlurView } from 'expo-blur';
 import { isLiquidGlassAvailable } from 'expo-glass-effect';
 import { Tabs } from 'expo-router';
-import { Icon, Label, NativeTabs } from 'expo-router/unstable-native-tabs';
+import { NativeTabs } from 'expo-router/native-tabs';
 import { SymbolView } from 'expo-symbols';
 
 function NativeTabLayout() {
   return (
     <NativeTabs>
       <NativeTabs.Trigger name="index">
-        <Icon sf={{ default: 'square.grid.2x2', selected: 'square.grid.2x2.fill' }} />
-        <Label>Dashboard</Label>
+        <NativeTabs.Trigger.Icon sf={{ default: 'square.grid.2x2', selected: 'square.grid.2x2.fill' }} />
+        <NativeTabs.Trigger.Label>Dashboard</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="scripts">
-        <Icon sf={{ default: 'doc.text', selected: 'doc.text.fill' }} />
-        <Label>Scripts</Label>
+        <NativeTabs.Trigger.Icon sf={{ default: 'doc.text', selected: 'doc.text.fill' }} />
+        <NativeTabs.Trigger.Label>Scripts</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="todos">
-        <Icon sf={{ default: 'checklist', selected: 'checklist' }} />
-        <Label>To-Do</Label>
+        <NativeTabs.Trigger.Icon sf={{ default: 'checklist', selected: 'checklist' }} />
+        <NativeTabs.Trigger.Label>To-Do</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="goals">
-        <Icon sf={{ default: 'flag', selected: 'flag.fill' }} />
-        <Label>Goals</Label>
+        <NativeTabs.Trigger.Icon sf={{ default: 'flag', selected: 'flag.fill' }} />
+        <NativeTabs.Trigger.Label>Goals</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="settings">
-        <Icon sf={{ default: 'slider.horizontal.3', selected: 'slider.horizontal.3' }} />
-        <Label>Settings</Label>
+        <NativeTabs.Trigger.Icon sf={{ default: 'slider.horizontal.3', selected: 'slider.horizontal.3' }} />
+        <NativeTabs.Trigger.Label>Settings</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
     </NativeTabs>
   );
@@ -75,7 +75,7 @@ function ClassicTabLayout() {
             isIOS ? (
               <SymbolView name="square.grid.2x2" tintColor={color} size={22} />
             ) : (
-              <Feather name="grid" size={22} color={color} />
+              <Feather name="grid" size={22} color={color as string} />
             ),
         }}
       />
@@ -87,7 +87,7 @@ function ClassicTabLayout() {
             isIOS ? (
               <SymbolView name="doc.text" tintColor={color} size={22} />
             ) : (
-              <Feather name="file-text" size={22} color={color} />
+              <Feather name="file-text" size={22} color={color as string} />
             ),
         }}
       />
@@ -99,7 +99,7 @@ function ClassicTabLayout() {
             isIOS ? (
               <SymbolView name="checklist" tintColor={color} size={22} />
             ) : (
-              <Feather name="check-square" size={22} color={color} />
+              <Feather name="check-square" size={22} color={color as string} />
             ),
         }}
       />
@@ -111,7 +111,7 @@ function ClassicTabLayout() {
             isIOS ? (
               <SymbolView name="flag" tintColor={color} size={22} />
             ) : (
-              <Feather name="flag" size={22} color={color} />
+              <Feather name="flag" size={22} color={color as string} />
             ),
         }}
       />
@@ -123,7 +123,7 @@ function ClassicTabLayout() {
             isIOS ? (
               <SymbolView name="slider.horizontal.3" tintColor={color} size={22} />
             ) : (
-              <Feather name="sliders" size={22} color={color} />
+              <Feather name="sliders" size={22} color={color as string} />
             ),
         }}
       />

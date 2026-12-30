@@ -6,31 +6,6 @@ export interface Category {
   color: string;
 }
 
-export interface VoiceNote {
-  id: string;
-  uri: string;
-  duration: number; // ms
-  createdAt: string;
-}
-
-export interface VideoNote {
-  id: string;
-  uri: string;
-  createdAt: string;
-}
-
-export type AttachedFileType = 'image' | 'video' | 'audio';
-
-export interface AttachedFile {
-  id: string;
-  uri: string;
-  name: string;
-  type: AttachedFileType;
-  mimeType?: string;
-  size?: number;
-  createdAt: string;
-}
-
 export interface Script {
   id: string;
   title: string;
@@ -40,9 +15,6 @@ export interface Script {
   categoryIds: string[];
   goalId?: string;
   deadline: string | null; // YYYY-MM-DD
-  voiceNotes: VoiceNote[];
-  videoNotes: VideoNote[];
-  attachedFiles: AttachedFile[];
   createdAt: string;
   modifiedAt: string;
 }

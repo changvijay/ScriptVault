@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { View, Text, Pressable, StyleSheet, Animated } from 'react-native';
 import { useColors } from '@/hooks/useColors';
+import { isPastDue, parseDay } from '@/utils/dates';
 import { Goal } from '@/types';
 import { Feather } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
@@ -30,10 +31,10 @@ export function GoalCard({ goal, onPress, onIncrement }: Props) {
   }, [progress]);
 
   const isOverdue =
-    goal.deadline && !goal.completed && new Date(goal.deadline) < new Date();
+    goal.deadline && !goal.completed && isPastDue(goal.deadline);
 
   const formatDeadline = (iso: string) => {
-    const d = new Date(iso);
+    const d = parseDay(iso);
     return `${MONTHS[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`;
   };
 

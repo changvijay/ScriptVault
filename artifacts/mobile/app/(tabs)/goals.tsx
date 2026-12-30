@@ -20,6 +20,7 @@ import { EmptyState } from '@/components/EmptyState';
 import { DatePickerModal } from "@/components/DatePickerModal";
 import { Feather } from '@expo/vector-icons';
 import { Goal } from '@/types';
+import { dayKey, parseDay } from '@/utils/dates';
 import * as Haptics from 'expo-haptics';
 
 const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -76,7 +77,7 @@ export default function GoalsScreen() {
       title: goal.title,
       targetValue: String(goal.targetValue),
       currentProgress: String(goal.currentProgress),
-      deadline: goal.deadline ? new Date(goal.deadline) : null,
+      deadline: goal.deadline ? parseDay(goal.deadline) : null,
     });
     setModalVisible(true);
   };
@@ -86,7 +87,7 @@ export default function GoalsScreen() {
     const target = parseInt(form.targetValue) || 1;
     const progress = parseInt(form.currentProgress) || 0;
     const deadlineStr = form.deadline
-      ? form.deadline.toISOString().split('T')[0]
+      ? dayKey(form.deadline)
       : null;
 
     if (mode === 'create') {
@@ -157,7 +158,7 @@ export default function GoalsScreen() {
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingTop: 8, paddingBottom: bottomInset + 172 }}
         ListHeaderComponent={
-          active.length === 0 && completed.length === 0 ? null : (
+          active.length === 0 && completed.length === 0 ? undefined : (
             <>
               {active.length > 0 && (
                 <Text style={[styles.sectionLabel, { color: colors.mutedForeground, fontFamily: 'Inter_500Medium' }]}>
