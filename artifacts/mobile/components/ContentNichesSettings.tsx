@@ -232,15 +232,15 @@ export function ContentNichesSettings() {
         ]}
       >
         <View style={styles.headerRow}>
-          <View style={[styles.iconCircle, { backgroundColor: '#F59E0B' + '20' }]}>
-            <Feather name="compass" size={20} color="#F59E0B" />
+          <View style={[styles.iconCircle, { backgroundColor: colors.primary + '20' }]}>
+            <Feather name="compass" size={20} color={colors.primary} />
           </View>
           <View style={styles.headerTitleGroup}>
             <Text style={[styles.cardTitle, { color: colors.foreground, fontFamily: 'Inter_700Bold' }]}>
-              Audience Niches & Scopes
+              Who you write for
             </Text>
             <Text style={[styles.cardDesc, { color: colors.mutedForeground, fontFamily: 'Inter_400Regular' }]}>
-              Guides AI tone of voice, language rules, and daily trend recommendations.
+              The AI uses this for its tone, its language and your daily idea.
             </Text>
           </View>
         </View>
@@ -249,7 +249,7 @@ export function ContentNichesSettings() {
         <View style={styles.toolbar}>
           <View style={styles.toolbarLeft}>
             <Text style={[styles.sectionCountText, { color: colors.foreground, fontFamily: 'Inter_600SemiBold' }]}>
-              Saved Niches ({niches.length})
+              Niches ({niches.length})
             </Text>
           </View>
 
@@ -259,11 +259,11 @@ export function ContentNichesSettings() {
                 onPress={handleRestoreDefaults}
                 style={({ pressed }) => [
                   styles.presetBtn,
-                  { borderColor: '#F59E0B' + '50', opacity: pressed ? 0.7 : 1 },
+                  { borderColor: colors.primary + '50', opacity: pressed ? 0.7 : 1 },
                 ]}
               >
-                <Feather name="download-cloud" size={13} color="#F59E0B" />
-                <Text style={[styles.presetBtnText, { color: '#F59E0B', fontFamily: 'Inter_600SemiBold' }]}>
+                <Feather name="download-cloud" size={13} color={colors.primary} />
+                <Text style={[styles.presetBtnText, { color: colors.primary, fontFamily: 'Inter_600SemiBold' }]}>
                   Load Defaults
                 </Text>
               </Pressable>
@@ -275,12 +275,12 @@ export function ContentNichesSettings() {
               accessibilityLabel="Add new AI niche"
               style={({ pressed }) => [
                 styles.addNicheBtn,
-                { backgroundColor: '#F59E0B', opacity: pressed ? 0.8 : 1 },
+                { backgroundColor: colors.primary, opacity: pressed ? 0.8 : 1 },
               ]}
             >
-              <Feather name="plus" size={14} color="#0F172A" />
-              <Text style={[styles.addNicheBtnText, { color: '#0F172A', fontFamily: 'Inter_700Bold' }]}>
-                Add Niche
+              <Feather name="plus" size={14} color={colors.primaryForeground} />
+              <Text style={[styles.addNicheBtnText, { color: colors.primaryForeground, fontFamily: 'Inter_700Bold' }]}>
+                Add
               </Text>
             </Pressable>
           </View>
@@ -302,11 +302,11 @@ export function ContentNichesSettings() {
               onPress={handleRestoreDefaults}
               style={({ pressed }) => [
                 styles.emptyCta,
-                { backgroundColor: '#F59E0B', borderRadius: colors.radius, opacity: pressed ? 0.8 : 1 },
+                { backgroundColor: colors.primary, borderRadius: colors.radius, opacity: pressed ? 0.8 : 1 },
               ]}
             >
-              <Feather name="zap" size={14} color="#0F172A" />
-              <Text style={{ color: '#0F172A', fontFamily: 'Inter_700Bold', fontSize: 13 }}>
+              <Feather name="zap" size={14} color={colors.primaryForeground} />
+              <Text style={{ color: colors.primaryForeground, fontFamily: 'Inter_700Bold', fontSize: 13 }}>
                 Load Example Niches
               </Text>
             </Pressable>
@@ -321,8 +321,8 @@ export function ContentNichesSettings() {
                   style={[
                     styles.nicheCard,
                     {
-                      backgroundColor: isActive ? '#F59E0B' + '12' : colors.card,
-                      borderColor: isActive ? '#F59E0B' : colors.border,
+                      backgroundColor: isActive ? colors.primary + '12' : colors.card,
+                      borderColor: isActive ? colors.primary : colors.border,
                       borderRadius: colors.radius,
                     },
                   ]}
@@ -334,10 +334,10 @@ export function ContentNichesSettings() {
                         {niche.title}
                       </Text>
                       {isActive && (
-                        <View style={[styles.activePill, { backgroundColor: '#F59E0B' + '25', borderColor: '#F59E0B' + '60' }]}>
-                          <View style={[styles.activeDot, { backgroundColor: '#F59E0B' }]} />
-                          <Text style={[styles.activePillText, { color: '#F59E0B', fontFamily: 'Inter_600SemiBold' }]}>
-                            Active Niche
+                        <View style={[styles.activePill, { backgroundColor: colors.primary + '25', borderColor: colors.primary + '60' }]}>
+                          <View style={[styles.activeDot, { backgroundColor: colors.primary }]} />
+                          <Text style={[styles.activePillText, { color: colors.primary, fontFamily: 'Inter_600SemiBold' }]}>
+                            In use
                           </Text>
                         </View>
                       )}
@@ -367,7 +367,7 @@ export function ContentNichesSettings() {
                       style={({ pressed }) => [
                         styles.setActiveBtn,
                         {
-                          backgroundColor: isActive ? '#F59E0B' : colors.muted,
+                          backgroundColor: isActive ? colors.primary : colors.muted,
                           opacity: pressed ? 0.8 : 1,
                           borderRadius: colors.radius,
                         },
@@ -376,18 +376,18 @@ export function ContentNichesSettings() {
                       <Feather
                         name={isActive ? 'check-circle' : 'circle'}
                         size={14}
-                        color={isActive ? '#0F172A' : colors.mutedForeground}
+                        color={isActive ? colors.primaryForeground : colors.mutedForeground}
                       />
                       <Text
                         style={[
                           styles.setActiveBtnText,
                           {
-                            color: isActive ? '#0F172A' : colors.foreground,
+                            color: isActive ? colors.primaryForeground : colors.foreground,
                             fontFamily: isActive ? 'Inter_700Bold' : 'Inter_500Medium',
                           },
                         ]}
                       >
-                        {isActive ? 'Active Scope' : 'Set Active'}
+                        {isActive ? 'In use' : 'Use this'}
                       </Text>
                     </Pressable>
 
@@ -401,7 +401,7 @@ export function ContentNichesSettings() {
                           { backgroundColor: colors.muted, opacity: pressed ? 0.6 : 1, borderRadius: colors.radius },
                         ]}
                       >
-                        <Feather name="zap" size={15} color="#F59E0B" />
+                        <Feather name="zap" size={15} color={colors.primary} />
                       </Pressable>
 
                       <Pressable
@@ -452,7 +452,7 @@ export function ContentNichesSettings() {
               {editingId ? 'Edit Audience Niche' : 'New Audience Niche'}
             </Text>
             <Pressable onPress={handleSaveNiche} accessibilityRole="button" accessibilityLabel="Save niche" hitSlop={8}>
-              <Text style={{ color: titleInput.trim() ? '#F59E0B' : colors.mutedForeground, fontFamily: 'Inter_700Bold', fontSize: 16 }}>
+              <Text style={{ color: titleInput.trim() ? colors.primary : colors.mutedForeground, fontFamily: 'Inter_700Bold', fontSize: 16 }}>
                 Save
               </Text>
             </Pressable>
@@ -501,8 +501,8 @@ export function ContentNichesSettings() {
                       style={({ pressed }) => [
                         styles.langChip,
                         {
-                          backgroundColor: isSelected ? '#F59E0B' : colors.muted,
-                          borderColor: isSelected ? '#F59E0B' : colors.border,
+                          backgroundColor: isSelected ? colors.primary : colors.muted,
+                          borderColor: isSelected ? colors.primary : colors.border,
                           opacity: pressed ? 0.8 : 1,
                           borderRadius: colors.radius,
                         },
@@ -512,7 +512,7 @@ export function ContentNichesSettings() {
                         style={[
                           styles.langChipText,
                           {
-                            color: isSelected ? '#0F172A' : colors.foreground,
+                            color: isSelected ? colors.primaryForeground : colors.foreground,
                             fontFamily: isSelected ? 'Inter_700Bold' : 'Inter_500Medium',
                           },
                         ]}
@@ -761,7 +761,6 @@ const styles = StyleSheet.create({
   },
   fieldLabel: {
     fontSize: 12,
-    textTransform: 'uppercase',
     letterSpacing: 0.5,
   },
   textInput: {

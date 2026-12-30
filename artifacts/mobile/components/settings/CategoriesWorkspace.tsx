@@ -34,7 +34,7 @@ export function CategoriesWorkspace({
       <View style={styles.subHeader}>
         <View style={styles.subHeaderLeft}>
           <Text style={[styles.subHeaderTitle, { color: colors.foreground, fontFamily: 'Inter_600SemiBold' }]}>
-            Manage Categories
+            Your categories
           </Text>
           <Text style={[styles.subHeaderDesc, { color: colors.mutedForeground, fontFamily: 'Inter_400Regular' }]}>
             Organize scripts by topic or type
@@ -50,13 +50,13 @@ export function CategoriesWorkspace({
           style={({ pressed }) => [
             styles.addBtn,
             {
-              backgroundColor: '#F59E0B',
+              backgroundColor: colors.primary,
               opacity: pressed ? 0.8 : 1,
             },
           ]}
         >
-          <Feather name="plus" size={15} color="#0F172A" style={{ fontWeight: '700' }} />
-          <Text style={[styles.addBtnText, { color: '#0F172A', fontFamily: 'Inter_700Bold' }]}>
+          <Feather name="plus" size={15} color={colors.primaryForeground} style={{ fontWeight: '700' }} />
+          <Text style={[styles.addBtnText, { color: colors.primaryForeground, fontFamily: 'Inter_700Bold' }]}>
             Add
           </Text>
         </Pressable>
@@ -89,11 +89,11 @@ export function CategoriesWorkspace({
               accessibilityRole="button"
               style={({ pressed }) => [
                 styles.emptyCta,
-                { backgroundColor: '#F59E0B', opacity: pressed ? 0.8 : 1, borderRadius: colors.radius },
+                { backgroundColor: colors.primary, opacity: pressed ? 0.8 : 1, borderRadius: colors.radius },
               ]}
             >
-              <Feather name="plus" size={14} color="#0F172A" />
-              <Text style={{ color: '#0F172A', fontFamily: 'Inter_700Bold', fontSize: 13 }}>
+              <Feather name="plus" size={14} color={colors.primaryForeground} />
+              <Text style={{ color: colors.primaryForeground, fontFamily: 'Inter_700Bold', fontSize: 13 }}>
                 Create category
               </Text>
             </Pressable>
@@ -174,14 +174,14 @@ export function CategoriesWorkspace({
             style={[
               styles.progressBarFill,
               {
-                backgroundColor: '#F59E0B',
+                backgroundColor: colors.primary,
                 width: `${Math.max(progressRatio * 100, 4)}%`,
               },
             ]}
           />
         </View>
         <Text style={[styles.usageText, { color: colors.mutedForeground, fontFamily: 'Inter_500Medium' }]}>
-          {usedCount} / {maxRecommended} Categories Used
+          {usedCount} / {maxRecommended} categories used
         </Text>
       </View>
     </View>
@@ -219,7 +219,7 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     minWidth: 76,
     elevation: 2,
-    shadowColor: '#F59E0B',
+    shadowColor: '#0C1C26',
     shadowOpacity: 0.25,
     shadowRadius: 6,
     shadowOffset: { width: 0, height: 2 },

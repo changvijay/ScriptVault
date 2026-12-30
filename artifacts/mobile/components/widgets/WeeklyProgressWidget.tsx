@@ -26,7 +26,7 @@ export function WeeklyProgressWidget() {
     : 'Finish a script or task to see it here';
 
   return (
-    <WidgetCard icon="bar-chart-2" title="Weekly Progress">
+    <WidgetCard icon="bar-chart-2" title="This week">
       <Text style={[styles.summary, { color: colors.mutedForeground }]}>{summary}</Text>
       <View style={styles.chart}>
         {days.map((d, i) => (
@@ -71,10 +71,10 @@ export function WeeklyProgressWidget() {
 }
 
 const styles = StyleSheet.create({
-  summary: { fontSize: 12, fontFamily: 'Inter_400Regular' },
+  summary: { fontSize: 14, fontFamily: 'Inter_400Regular' },
   chart: { flexDirection: 'row' },
   col: { flex: 1, alignItems: 'center', gap: 6 },
   barArea: { height: BAR_AREA + 1, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'flex-end', borderBottomWidth: 1 },
-  bar: { width: 20, borderTopLeftRadius: 4, borderTopRightRadius: 4 },
-  day: { fontSize: 11 },
+  bar: { width: 22, borderRadius: 7, marginBottom: 4 },
+  day: { fontSize: 12 },
 });

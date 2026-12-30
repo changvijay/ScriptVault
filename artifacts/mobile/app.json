@@ -5,7 +5,10 @@
     "version": "1.0.5",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "mobile",
+    "scheme": [
+      "scriptvault",
+      "mobile"
+    ],
     "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": false,
@@ -31,11 +34,41 @@
         {
           "image": "./assets/images/icon.png",
           "resizeMode": "contain",
-          "backgroundColor": "#0F1117"
+          "backgroundColor": "#0C1C26"
         }
       ],
       "expo-font",
-      "expo-web-browser"
+      "expo-web-browser",
+      [
+        "expo-widgets",
+        {
+          "enableAndroid": true,
+          "widgets": [
+            {
+              "name": "NextScriptWidget",
+              "displayName": "Next script",
+              "description": "Your next script due and your writing streak.",
+              "supportedFamilies": [
+                "systemSmall"
+              ],
+              "android": {
+                "minWidth": 150,
+                "minHeight": 100,
+                "targetCellWidth": 3,
+                "targetCellHeight": 2,
+                "resizeMode": "both",
+                "initialLayout": "./widgets/NextScriptWidget.tsx"
+              }
+            }
+          ]
+        }
+      ],
+      [
+        "./plugins/withStorageSize",
+        {
+          "megabytes": 100
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

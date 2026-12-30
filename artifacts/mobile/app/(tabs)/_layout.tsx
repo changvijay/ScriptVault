@@ -1,19 +1,17 @@
 import React from 'react';
-import { Platform, StyleSheet, View } from 'react-native';
-import { useColors } from '@/hooks/useColors';
+import { StyleSheet, View } from 'react-native';
 import { Feather } from '@expo/vector-icons';
-import { BlurView } from 'expo-blur';
 import { isLiquidGlassAvailable } from 'expo-glass-effect';
 import { Tabs } from 'expo-router';
 import { NativeTabs } from 'expo-router/native-tabs';
-import { SymbolView } from 'expo-symbols';
+import { useEdges, type IconName } from '@/components/ui';
 
 function NativeTabLayout() {
   return (
     <NativeTabs>
       <NativeTabs.Trigger name="index">
         <NativeTabs.Trigger.Icon sf={{ default: 'square.grid.2x2', selected: 'square.grid.2x2.fill' }} />
-        <NativeTabs.Trigger.Label>Dashboard</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Label>Today</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="scripts">
         <NativeTabs.Trigger.Icon sf={{ default: 'doc.text', selected: 'doc.text.fill' }} />
@@ -21,7 +19,7 @@ function NativeTabLayout() {
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="todos">
         <NativeTabs.Trigger.Icon sf={{ default: 'checklist', selected: 'checklist' }} />
-        <NativeTabs.Trigger.Label>To-Do</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Label>Tasks</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="goals">
         <NativeTabs.Trigger.Icon sf={{ default: 'flag', selected: 'flag.fill' }} />
@@ -36,105 +34,44 @@ function NativeTabLayout() {
 }
 
 import { useTheme } from '@/context/ThemeContext';
+import { SyncBar } from '@/components/cms/SyncBar';
+
+const TABS: { name: string; title: string; icon: IconName }[] = [
+  { name: 'index', title: 'Today', icon: 'sun' },
+  { name: 'scripts', title: 'Scripts', icon: 'file-text' },
+  { name: 'todos', title: 'Tasks', icon: 'check-circle' },
+  { name: 'goals', title: 'Goals', icon: 'target' },
+];
 
 function ClassicTabLayout() {
-  const { colors, isDark } = useTheme();
-  const isIOS = Platform.OS === 'ios';
-  const isWeb = Platform.OS === 'web';
-
+  const { colors } = useTheme();
+  const { tabs } = useEdges();
   return (
     <Tabs
+      backBehavior="history"
       screenOptions={{
+        headerShown: false,
         tabBarActiveTintColor: colors.primary,
         tabBarInactiveTintColor: colors.mutedForeground,
-        headerShown: false,
-        tabBarStyle: {
-          position: 'absolute',
-          backgroundColor: isIOS ? 'transparent' : colors.background,
-          borderTopWidth: isWeb ? 1 : 0,
-          borderTopColor: colors.border,
-          elevation: 0,
-          ...(isWeb ? { height: 84 } : {}),
-        },
-        tabBarBackground: () =>
-          isIOS ? (
-            <BlurView
-              intensity={100}
-              tint={isDark ? 'dark' : 'light'}
-              style={StyleSheet.absoluteFill}
-            />
-          ) : null,
+        tabBarLabelStyle: { fontSize: 11, fontFamily: 'Inter_500Medium' },
+        tabBarStyle: { position: 'absolute', height: tabs, paddingTop: 6, elevation: 0, backgroundColor: colors.background, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
         sceneStyle: { backgroundColor: colors.background },
       }}
     >
-      <Tabs.Screen
-        name="index"
-        options={{
-          title: 'Dashboard',
-          tabBarIcon: ({ color }) =>
-            isIOS ? (
-              <SymbolView name="square.grid.2x2" tintColor={color} size={22} />
-            ) : (
-              <Feather name="grid" size={22} color={color as string} />
-            ),
-        }}
-      />
-      <Tabs.Screen
-        name="scripts"
-        options={{
-          title: 'Scripts',
-          tabBarIcon: ({ color }) =>
-            isIOS ? (
-              <SymbolView name="doc.text" tintColor={color} size={22} />
-            ) : (
-              <Feather name="file-text" size={22} color={color as string} />
-            ),
-        }}
-      />
-      <Tabs.Screen
-        name="todos"
-        options={{
-          title: 'To-Do',
-          tabBarIcon: ({ color }) =>
-            isIOS ? (
-              <SymbolView name="checklist" tintColor={color} size={22} />
-            ) : (
-              <Feather name="check-square" size={22} color={color as string} />
-            ),
-        }}
-      />
-      <Tabs.Screen
-        name="goals"
-        options={{
-          title: 'Goals',
-          tabBarIcon: ({ color }) =>
-            isIOS ? (
-              <SymbolView name="flag" tintColor={color} size={22} />
-            ) : (
-              <Feather name="flag" size={22} color={color as string} />
-            ),
-        }}
-      />
-      <Tabs.Screen
-        name="settings"
-        options={{
-          title: 'Settings',
-          tabBarIcon: ({ color }) =>
-            isIOS ? (
-              <SymbolView name="slider.horizontal.3" tintColor={color} size={22} />
-            ) : (
-              <Feather name="sliders" size={22} color={color as string} />
-            ),
-        }}
-      />
+      {TABS.map(t => <Tabs.Screen key={t.name} name={t.name} options={{ title: t.title, tabBarIcon: ({ color }) => <Feather name={t.icon} size={22} color={color as string} /> }} />)}
+      {/* Opened from the gear on Today and Scripts. */}
+      <Tabs.Screen name="settings" options={{ title: 'Settings', href: null }} />
     </Tabs>
   );
 }
 
 export default function TabLayout() {
-  if (isLiquidGlassAvailable()) {
-    return <NativeTabLayout />;
-  }
-  return <ClassicTabLayout />;
+  const { tabs } = useEdges();
+  return (
+    <View style={{ flex: 1 }}>
+      {isLiquidGlassAvailable() ? <NativeTabLayout /> : <ClassicTabLayout />}
+      <SyncBar bottom={tabs} />
+    </View>
+  );
 }
 

@@ -14,9 +14,9 @@ interface Props {
 export function WidgetCard({ icon, title, right, style, children }: Props) {
   const colors = useColors();
   return (
-    <View style={[styles.card, { backgroundColor: colors.card, borderColor: colors.border }, style]}>
+    <View style={[styles.card, { backgroundColor: colors.card }, style]}>
       <View style={styles.header}>
-        <Feather name={icon} size={14} color={colors.primary} />
+        <Feather name={icon} size={16} color={colors.mutedForeground} />
         <Text style={[styles.title, { color: colors.foreground }]} numberOfLines={1}>{title}</Text>
         {right}
       </View>
@@ -26,7 +26,7 @@ export function WidgetCard({ icon, title, right, style, children }: Props) {
 }
 
 const styles = StyleSheet.create({
-  card: { borderWidth: 1, borderRadius: 16, padding: 14, gap: 10 },
+  card: { borderRadius: 22, padding: 18, gap: 12 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 7 },
-  title: { flex: 1, fontSize: 14, letterSpacing: -0.2, fontFamily: 'Inter_600SemiBold' },
+  title: { flex: 1, fontSize: 15, letterSpacing: -0.2, fontFamily: 'Inter_600SemiBold' },
 });

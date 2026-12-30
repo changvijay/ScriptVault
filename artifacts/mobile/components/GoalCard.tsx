@@ -56,8 +56,6 @@ export function GoalCard({ goal, onPress, onIncrement }: Props) {
         styles.card,
         {
           backgroundColor: colors.card,
-          borderRadius: colors.radius,
-          borderColor: goal.completed ? colors.completed + '60' : colors.border,
           opacity: pressed ? 0.85 : 1,
         },
       ]}
@@ -93,7 +91,7 @@ export function GoalCard({ goal, onPress, onIncrement }: Props) {
         </View>
         {goal.completed ? (
           <View style={[styles.completedBadge, { backgroundColor: colors.completed }]}>
-            <Feather name="check" size={14} color="#FFFFFF" />
+            <Feather name="check" size={14} color={colors.background} />
           </View>
         ) : (
           <Text
@@ -134,7 +132,7 @@ export function GoalCard({ goal, onPress, onIncrement }: Props) {
               Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
               onIncrement();
             }}
-            style={[styles.incrementBtn, { backgroundColor: colors.primary + '15' }]}
+            style={[styles.incrementBtn, { backgroundColor: colors.muted }]}
           >
             <Feather name="plus" size={16} color={colors.primary} />
           </Pressable>
@@ -146,8 +144,8 @@ export function GoalCard({ goal, onPress, onIncrement }: Props) {
 
 const styles = StyleSheet.create({
   card: {
-    padding: 16,
-    borderWidth: 1,
+    padding: 18,
+    borderRadius: 22,
     marginHorizontal: 16,
     marginVertical: 5,
     gap: 10,
@@ -158,8 +156,7 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   title: {
-    fontSize: 15,
-    fontWeight: '600',
+    fontSize: 17,
     marginBottom: 4,
   },
   deadlineRow: {
@@ -168,7 +165,7 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   deadlineText: {
-    fontSize: 12,
+    fontSize: 14,
   },
   pct: {
     fontSize: 22,
@@ -182,14 +179,14 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   barBg: {
-    height: 8,
+    height: 5,
     width: '100%',
   },
   barFill: {
-    height: 8,
+    height: 5,
   },
   count: {
-    fontSize: 12,
+    fontSize: 14,
   },
   footer: {
     flexDirection: 'row',
@@ -197,7 +194,10 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   incrementBtn: {
-    padding: 6,
-    borderRadius: 8,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

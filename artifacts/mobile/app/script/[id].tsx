@@ -1,40 +1,43 @@
-import React, { useState } from 'react';
+import React, { useEffect, useEffectEvent, useRef, useState } from 'react';
 import {
   View,
   Text,
   TextInput,
-  ScrollView,
   StyleSheet,
   Pressable,
   Alert,
+  AppState,
   Platform,
-  ActivityIndicator,
-  Image,
-  Modal,
   Linking,
 } from 'react-native';
 import { useLocalSearchParams, router, Stack } from 'expo-router';
 import { useColors } from '@/hooks/useColors';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useData, generateId } from '@/context/DataContext';
-import { CategoryBadge } from '@/components/CategoryBadge';
+import { KeyboardStickyView } from 'react-native-keyboard-controller';
+import { KeyboardAwareScrollViewCompat } from '@/components/KeyboardAwareScrollViewCompat';
+import { Button, IconButton, Row, STATUS_LABELS, STATUS_OPTIONS, Segmented, Sheet, StatusGlyph, useEdges } from '@/components/ui';
+import { generateId, useData } from '@/context/DataContext';
+import { useCms } from '@/context/CmsContext';
+import { FolderPickerModal } from '@/components/folders/FolderModals';
 import { DatePickerModal } from '@/components/DatePickerModal';
 import { AIAssistant } from '@/components/AIAssistant';
-import { dayKey, daysUntil, parseDay } from '@/utils/dates';
-import { Script, ScriptStatus } from '@/types';
+import { countWords, durationLabel, readingType, spokenSeconds } from '@/services/reading';
+import { dayKey, dueLabel, isPastDue, parseDay } from '@/utils/dates';
+import { Script } from '@/types';
 import { Feather } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { getAllProviderMeta } from '@/services/ai/providers';
 import { AIProviderKey } from '@/services/ai/types';
 import { useAI } from '@/context/AIContext';
 
-const STATUS_OPTIONS: { value: ScriptStatus; label: string }[] = [
-  { value: 'not_started', label: 'Not Started' },
-  { value: 'in_progress', label: 'In Progress' },
-  { value: 'completed', label: 'Completed' },
-];
+const AUTOSAVE_MS = 800;
 
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+type Form = Pick<Script, 'title' | 'notes' | 'reference' | 'status' | 'categoryIds' | 'goalId' | 'folderId' | 'deadline'>;
+const EMPTY: Form = { title: '', notes: '', reference: '', status: 'not_started', categoryIds: [], goalId: undefined, folderId: undefined, deadline: null };
+const FIELDS = Object.keys(EMPTY) as (keyof Form)[];
+const formOf = (s: Script): Form => ({
+  title: s.title, notes: s.notes, reference: s.reference, status: s.status, categoryIds: s.categoryIds, goalId: s.goalId, folderId: s.folderId, deadline: s.deadline,
+});
+
 
 function ProviderDropdown() {
   const colors = useColors();
@@ -60,7 +63,7 @@ function ProviderDropdown() {
     <>
       <Pressable
         onPress={() => setOpen(true)}
-        style={[styles.dropdownBtnCompact, { backgroundColor: colors.muted, borderColor: colors.border }]}
+        style={[styles.dropdownBtnCompact, { backgroundColor: colors.muted, borderColor: 'transparent' }]}
       >
         {activeMeta && <View style={[styles.providerDot, { backgroundColor: activeMeta.color }]} />}
         <Text style={[styles.dropdownValueCompact, { color: colors.foreground, fontFamily: 'Inter_500Medium' }]} numberOfLines={1}>
@@ -69,146 +72,110 @@ function ProviderDropdown() {
         <Feather name="chevron-down" size={14} color={colors.mutedForeground} />
       </Pressable>
 
-      <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
-        <Pressable style={styles.dropdownOverlay} onPress={() => setOpen(false)}>
-          <View style={[styles.dropdownSheet, { backgroundColor: colors.card, borderColor: colors.border }]}>
-            <Text style={[styles.dropdownSheetTitle, { color: colors.foreground, fontFamily: 'Inter_600SemiBold', borderBottomColor: colors.border }]}>
-              AI Provider
-            </Text>
-            {configuredProviders.map(key => {
+      {open && (
+        <Sheet title="AI provider" onClose={() => setOpen(false)}>
+          <View>
+            {configuredProviders.map((key, i) => {
               const meta = allMeta.find(m => m.key === key)!;
               const cfg = settings.providers[key];
-              const modelLabel = meta.models.find(m => m.id === cfg?.selectedModel)?.label ?? cfg?.selectedModel;
-              const active = activeProvider === key;
               return (
-                <Pressable
-                  key={key}
-                  onPress={() => handleSelect(key)}
-                  style={[
-                    styles.dropdownOption,
-                    {
-                      backgroundColor: active ? meta.color + '15' : 'transparent',
-                      borderBottomColor: colors.border,
-                    },
-                  ]}
-                >
-                  <View style={[styles.providerDot, { backgroundColor: meta.color }]} />
-                  <View style={{ flex: 1 }}>
-                    <Text style={[styles.dropdownOptionName, { color: colors.foreground, fontFamily: active ? 'Inter_600SemiBold' : 'Inter_400Regular' }]}>
-                      {modelLabel}
-                    </Text>
-                    <Text style={[styles.dropdownOptionSub, { color: colors.mutedForeground, fontFamily: 'Inter_400Regular' }]}>
-                      {meta.displayName}
-                    </Text>
-                  </View>
-                  {active && <Feather name="check" size={16} color={meta.color} />}
-                </Pressable>
+                <Row
+                  key={key} label={meta.models.find(m => m.id === cfg?.selectedModel)?.label ?? cfg?.selectedModel ?? meta.displayName} value={meta.displayName}
+                  last={i === configuredProviders.length - 1} onPress={() => handleSelect(key)}
+                  right={activeProvider === key ? <Feather name="check" size={18} color={colors.primary} /> : <View style={{ width: 18 }} />}
+                />
               );
             })}
           </View>
-        </Pressable>
-      </Modal>
+        </Sheet>
+      )}
     </>
   );
 }
 
 
-function formatDeadline(iso: string): string {
-  const d = parseDay(iso);
-  return `${MONTHS[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`;
-}
-
 // ─── Main screen ─────────────────────────────────────────────────────────────
 export default function ScriptEditorScreen() {
-  const { id, prefillDate } = useLocalSearchParams<{ id: string; prefillDate?: string }>();
+  const { id, prefillDate, folder } = useLocalSearchParams<{ id: string; prefillDate?: string; folder?: string }>();
   const colors = useColors();
-  const insets = useSafeAreaInsets();
-  const { scripts, categories, goals, createScript, updateScript, deleteScript, updateGoal } = useData();
+  const edges = useEdges();
+  const { hasAI } = useAI();
+  const { scripts, folders, categories, goals, createScript, updateScript, deleteScript } = useData();
 
-  const isNew = id === 'new';
-  const existing = isNew ? null : scripts.find(s => s.id === id) ?? null;
+  // A new script has its id from the start, so saving twice in a row can't make two.
+  const [scriptId] = useState(() => (id === 'new' ? generateId() : id));
+  const existing = scripts.find(s => s.id === scriptId) ?? null;
+  const isNew = !existing;
 
-  // Form state
-  const [title, setTitle] = useState(existing?.title ?? '');
-  const [notes, setNotes] = useState(existing?.notes ?? '');
-  const [reference, setReference] = useState(existing?.reference ?? '');
-  const [status, setStatus] = useState<ScriptStatus>(existing?.status ?? 'not_started');
-  const [selectedCats, setSelectedCats] = useState<string[]>(existing?.categoryIds ?? []);
-  const [selectedGoalId, setSelectedGoalId] = useState<string | null>(existing?.goalId ?? null);
-  const [deadline, setDeadline] = useState<Date | null>(
-    existing?.deadline
-      ? parseDay(existing.deadline)
-      : prefillDate ? parseDay(prefillDate) : null,
-  );
+  const [form, setForm] = useState<Form>(() => ({
+    ...EMPTY, ...(existing ? formOf(existing) : { deadline: prefillDate ? dayKey(parseDay(prefillDate)) : null, folderId: folder }),
+  }));
+  /** What is saved on the phone. */
+  const [saved, setSaved] = useState<Form>(() => (existing ? formOf(existing) : EMPTY));
+  const { title, notes, reference, status, categoryIds: selectedCats } = form;
+  const deadline = form.deadline ? parseDay(form.deadline) : null;
+  const set = (update: Partial<Form>) => setForm(f => ({ ...f, ...update }));
 
   // UI state
-  const [saving, setSaving] = useState(false);
+  const [notesBeforeAI, setNotesBeforeAI] = useState<string | null>(null);
+  const [folderPickerVisible, setFolderPickerVisible] = useState(false);
   const [datePickerVisible, setDatePickerVisible] = useState(false);
-  const [catPickerVisible, setCatPickerVisible] = useState(false);
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const [aiOpen, setAiOpen] = useState(false);
+  const [webHeight, setWebHeight] = useState(0);
   const [goalPickerVisible, setGoalPickerVisible] = useState(false);
 
-  const topInset = Platform.OS === 'web' ? 67 : insets.top;
-  const bottomInset = Platform.OS === 'web' ? 34 : insets.bottom;
+  /** One sitting counts as writing once, however often it saves. */
+  const counted = useRef(false);
+  const deleted = useRef(false);
+  const empty = !title.trim() && !notes.trim() && !reference.trim();
+  const changed = FIELDS.filter(f => JSON.stringify(form[f] ?? null) !== JSON.stringify(saved[f] ?? null));
+  const dirty = changed.length > 0 && !(isNew && empty);
 
-  const getDaysLeft = (d: Date) => {
-    const diff = daysUntil(dayKey(d));
-    if (diff < 0) return 'Overdue';
-    if (diff === 0) return 'Today';
-    if (diff === 1) return 'Tomorrow';
-    return `In ${diff} days`;
-  };
-
-  // ── Save ──────────────────────────────────────────────────────────────────
-  const handleSave = async () => {
-    if (!title.trim()) {
-      Alert.alert('Title required', 'Please enter a title for this script.');
-      return;
+  const save = async () => {
+    if (!dirty || deleted.current) return;
+    setSaved(form);
+    const updates = Object.fromEntries(changed.map(f => [f, form[f]])) as Partial<Form>;
+    if (updates.title !== undefined) {
+      if (title.trim()) updates.title = title.trim();
+      else delete updates.title; // a script never loses its title
     }
-    setSaving(true);
-    try {
-      const deadlineStr = deadline ? dayKey(deadline) : null;
-      const data: Partial<Script> = {
-        title: title.trim(),
-        notes,
-        reference,
-        status,
-        categoryIds: selectedCats,
-        goalId: selectedGoalId || undefined,
-        deadline: deadlineStr,
-      };
-
-      const oldGoalId = existing?.goalId;
-      if (oldGoalId !== selectedGoalId) {
-        if (oldGoalId) {
-          const oldGoal = goals.find(g => g.id === oldGoalId);
-          if (oldGoal) {
-            const newProgress = Math.max(0, oldGoal.currentProgress - 1);
-            await updateGoal(oldGoalId, {
-              currentProgress: newProgress,
-              completed: newProgress >= oldGoal.targetValue
-            });
-          }
-        }
-        if (selectedGoalId) {
-          const newGoal = goals.find(g => g.id === selectedGoalId);
-          if (newGoal) {
-            const newProgress = newGoal.currentProgress + 1;
-            await updateGoal(selectedGoalId, {
-              currentProgress: newProgress,
-              completed: newProgress >= newGoal.targetValue
-            });
-          }
-        }
-      }
-
-      if (isNew) await createScript(data);
-      else if (existing) await updateScript(existing.id, data);
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      router.back();
-    } finally {
-      setSaving(false);
+    if (existing) {
+      const wrote = updates.title !== undefined || updates.notes !== undefined;
+      const countWrite = wrote && !counted.current;
+      if (wrote) counted.current = true;
+      await updateScript(existing.id, updates, { countWrite });
+    } else {
+      // New, or deleted in the CMS while it was open here: the text is kept as a new script.
+      counted.current = true;
+      await createScript({ ...form, id: scriptId, title: title.trim() || 'Untitled Script' });
     }
   };
+
+  // Saves on this phone shortly after typing stops, when leaving, and when the app goes to the background.
+  const onSave = useEffectEvent(() => { void save(); });
+  useEffect(() => {
+    const t = setTimeout(onSave, AUTOSAVE_MS);
+    return () => clearTimeout(t);
+  }, [form]);
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', phase => { if (phase !== 'active') onSave(); });
+    return () => { sub.remove(); onSave(); };
+  }, []);
+
+  // A sync that finishes while this is open: take its version of every field that was not touched here.
+  const onSynced = useEffectEvent(() => {
+    if (!existing) return;
+    const now = formOf(existing);
+    const news = FIELDS.filter(f => JSON.stringify(now[f] ?? null) !== JSON.stringify(saved[f] ?? null) && !changed.includes(f));
+    if (!news.length) return;
+    const update = Object.fromEntries(news.map(f => [f, now[f]])) as Partial<Form>;
+    setSaved(s => ({ ...s, ...update }));
+    set(update);
+  });
+  const { lastSyncedAt } = useCms().account ?? {};
+  // The reader, opened from here, can also mark the script as completed.
+  useEffect(() => { onSynced(); }, [lastSyncedAt, existing?.status]);
 
   const handleDelete = () => {
     if (!existing) return;
@@ -217,6 +184,7 @@ export default function ScriptEditorScreen() {
       {
         text: 'Delete', style: 'destructive',
         onPress: async () => {
+          deleted.current = true;
           await deleteScript(existing.id);
           Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
           router.back();
@@ -226,382 +194,210 @@ export default function ScriptEditorScreen() {
   };
 
   const toggleCategory = (catId: string) => {
-    setSelectedCats(prev => prev.includes(catId) ? prev.filter(c => c !== catId) : [...prev, catId]);
+    set({ categoryIds: selectedCats.includes(catId) ? selectedCats.filter(c => c !== catId) : [...selectedCats, catId] });
     Haptics.selectionAsync();
   };
 
-  const statusColor = (s: ScriptStatus) =>
-    s === 'completed' ? colors.completed : s === 'in_progress' ? colors.inProgress : colors.notStarted;
+  const currentFolder = folders.find(f => f.id === form.folderId);
+  const currentGoal = goals.find(g => g.id === form.goalId);
+  const words = countWords(notes);
+  const overdue = !!form.deadline && status !== 'completed' && isPastDue(form.deadline);
+
+  const read = async () => {
+    await save();
+    router.push(`/read/${scriptId}?from=editor`);
+  };
+  const openLink = () => {
+    const link = reference.trim();
+    void Linking.openURL(/^https?:\/\//.test(link) ? link : `https://${link}`).catch(() => {});
+  };
+
+  const toolbar = (
+    <View style={[styles.toolbar, { backgroundColor: colors.background, borderTopColor: colors.border, paddingBottom: 6 }]}>
+      <Pressable onPress={() => { Haptics.selectionAsync(); setAiOpen(true); }} accessibilityRole="button" style={({ pressed }) => [styles.tool, { backgroundColor: colors.card, opacity: pressed ? 0.6 : 1 }]}>
+        <Feather name="zap" size={16} color={colors.primary} />
+        <Text style={[styles.toolText, { color: colors.foreground }]}>Ask AI</Text>
+      </Pressable>
+      {notesBeforeAI !== null && (
+        <Pressable onPress={() => { set({ notes: notesBeforeAI }); setNotesBeforeAI(null); }} accessibilityRole="button" style={({ pressed }) => [styles.tool, { backgroundColor: colors.card, opacity: pressed ? 0.6 : 1 }]}>
+          <Feather name="corner-up-left" size={16} color={colors.primary} />
+          <Text style={[styles.toolText, { color: colors.foreground }]}>Undo AI change</Text>
+        </Pressable>
+      )}
+      <View style={{ flex: 1 }} />
+      {words > 0 && (
+        <View style={styles.count}>
+          <Text style={[styles.countMain, { color: colors.foreground }]}>{durationLabel(spokenSeconds(notes))}</Text>
+          <Text style={[styles.countSub, { color: colors.mutedForeground }]}>{words} {words === 1 ? 'word' : 'words'}</Text>
+        </View>
+      )}
+    </View>
+  );
 
   return (
-    <>
-      <Stack.Screen
-        options={{
-          headerShown: true,
-          title: isNew ? 'New Script' : 'Edit Script',
-          headerStyle: { backgroundColor: colors.background } as any,
-          headerTitleStyle: { color: colors.foreground, fontFamily: 'Inter_600SemiBold' } as any,
-          headerTintColor: colors.primary,
-          headerRight: () => (
-            <Pressable onPress={handleSave} disabled={saving}>
-              {saving ? (
-                <ActivityIndicator color={colors.primary} />
-              ) : (
-                <Text style={{ color: colors.primary, fontFamily: 'Inter_600SemiBold', fontSize: 16, marginRight: 4 }}>
-                  Save
-                </Text>
-              )}
-            </Pressable>
-          ),
-        }}
-      />
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
+      <Stack.Screen options={{ headerShown: false }} />
+      <View style={[styles.header, { paddingTop: edges.top + 6 }]}>
+        <IconButton icon="chevron-left" label="Back" onPress={() => router.back()} />
+        <Text accessibilityLiveRegion="polite" style={[styles.saved, { color: colors.mutedForeground }]}>{dirty ? 'Saving…' : isNew ? '' : 'Saved on this phone'}</Text>
+        <IconButton icon="book-open" label="Read" disabled={!notes.trim()} onPress={() => void read()} />
+        <IconButton icon="sliders" label="Details" onPress={() => setDetailsOpen(true)} />
+      </View>
 
-      <ScrollView
-        style={{ flex: 1, backgroundColor: colors.background }}
-        contentContainerStyle={{ paddingBottom: bottomInset + 40 }}
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
-      >
-        {/* Title */}
-        <View style={[styles.section, { borderBottomColor: colors.border }]}>
-          <TextInput
-            style={[styles.titleInput, { color: colors.foreground, fontFamily: 'Inter_700Bold' }]}
-            value={title}
-            onChangeText={setTitle}
-            placeholder="Script title"
-            placeholderTextColor={colors.mutedForeground}
-            multiline
-          />
-        </View>
+      <KeyboardAwareScrollViewCompat style={{ flex: 1 }} bottomOffset={90} showsVerticalScrollIndicator={false} contentContainerStyle={styles.page}>
+        <TextInput
+          style={[readingType(title, 28, { bold: true }), styles.title, { color: colors.foreground }]}
+          value={title}
+          onChangeText={v => set({ title: v.replace(/\n/g, ' ') })}
+          maxLength={200}
+          autoFocus={id === 'new'}
+          placeholder="Title"
+          placeholderTextColor={colors.notStarted}
+          accessibilityLabel="Script title"
+          multiline
+          scrollEnabled={false}
+        />
+        <Pressable onPress={() => { Haptics.selectionAsync(); setDetailsOpen(true); }} accessibilityRole="button" accessibilityLabel="Details" style={({ pressed }) => [styles.facts, { opacity: pressed ? 0.5 : 1 }]}>
+          <StatusGlyph status={status} size={17} />
+          <Text style={[styles.fact, { color: colors.mutedForeground }]}>{STATUS_LABELS[status]}</Text>
+          {form.deadline && <Text style={[styles.fact, { color: overdue ? colors.destructive : colors.primary }]}>{status === 'completed' ? formatDay(form.deadline) : dueLabel(form.deadline)}</Text>}
+          {currentFolder && <View style={styles.factGroup}><Feather name="folder" size={14} color={currentFolder.color} /><Text numberOfLines={1} style={[styles.fact, { color: colors.mutedForeground }]}>{currentFolder.name}</Text></View>}
+        </Pressable>
+        <TextInput
+          style={[readingType(notes, 18), styles.notes, { color: colors.foreground }, Platform.OS === 'web' && { height: Math.max(420, webHeight) }]}
+          value={notes}
+          onChangeText={v => { set({ notes: v }); setNotesBeforeAI(null); }}
+          onContentSizeChange={Platform.OS === 'web' ? e => setWebHeight(e.nativeEvent.contentSize.height) : undefined}
+          placeholder="Start with the first line you will say."
+          placeholderTextColor={colors.notStarted}
+          accessibilityLabel="Script"
+          multiline
+          scrollEnabled={false}
+          textAlignVertical="top"
+        />
+      </KeyboardAwareScrollViewCompat>
 
-        {/* Status */}
-        <View style={[styles.section, { borderBottomColor: colors.border }]}>
-          <Text style={[styles.fieldLabel, { color: colors.mutedForeground, fontFamily: 'Inter_500Medium' }]}>Status</Text>
-          <View style={styles.statusRow}>
-            {STATUS_OPTIONS.map(opt => {
-              const active = status === opt.value;
-              const sc = statusColor(opt.value);
-              return (
-                <Pressable
-                  key={opt.value}
-                  onPress={() => { setStatus(opt.value); Haptics.selectionAsync(); }}
-                  style={[styles.statusChip, { backgroundColor: active ? sc + '20' : colors.muted, borderColor: active ? sc : colors.border, borderRadius: 20 }]}
-                >
-                  <Text style={[styles.statusChipText, { color: active ? sc : colors.mutedForeground, fontFamily: active ? 'Inter_600SemiBold' : 'Inter_400Regular' }]}>
-                    {opt.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-        </View>
+      {Platform.OS === 'web' ? toolbar : <KeyboardStickyView offset={{ closed: 0, opened: edges.bottom }}>{toolbar}</KeyboardStickyView>}
+      <View style={{ height: edges.bottom }} />
 
-        {/* Notes */}
-        <View style={[styles.section, { borderBottomColor: colors.border }]}>
-          <Text style={[styles.fieldLabel, { color: colors.mutedForeground, fontFamily: 'Inter_500Medium' }]}>Notes</Text>
-          <TextInput
-            style={[styles.notesInput, { color: colors.foreground, fontFamily: 'Inter_400Regular', backgroundColor: colors.muted, borderRadius: colors.radius }]}
-            value={notes}
-            onChangeText={setNotes}
-            placeholder="Write your script notes here…"
-            placeholderTextColor={colors.mutedForeground}
-            multiline
-            textAlignVertical="top"
-          />
-        </View>
-
-        {/* AI Assistant */}
-        <View style={[styles.section, { borderBottomColor: colors.border }]}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-            <Text style={[styles.fieldLabel, { color: colors.mutedForeground, fontFamily: 'Inter_500Medium' }]}>
-              AI Assistant
-            </Text>
-            <ProviderDropdown />
-          </View>
+      {aiOpen && (
+        <Sheet title="Ask AI" onClose={() => setAiOpen(false)} action={<ProviderDropdown />}>
           <AIAssistant
             scriptContent={notes}
             onAccept={result => {
-              setNotes(result);
-              Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+              setNotesBeforeAI(notes);
+              set({ notes: result });
+              setAiOpen(false);
             }}
           />
-        </View>
+          {!hasAI && <Button label="Set up AI" onPress={() => { setAiOpen(false); router.push('/(tabs)/settings?open=ai_providers'); }} />}
+        </Sheet>
+      )}
 
-        {/* Reference */}
-        <View style={[styles.section, { borderBottomColor: colors.border }]}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-            <Text style={[styles.fieldLabel, { color: colors.mutedForeground, fontFamily: 'Inter_500Medium' }]}>Reference</Text>
-            {!!reference.trim() && (
-              <Pressable
-                onPress={() => {
-                  let url = reference.trim();
-                  if (!url.startsWith('http://') && !url.startsWith('https://')) {
-                    url = 'https://' + url;
-                  }
-                  Linking.openURL(url).catch(() => { });
-                }}
-                style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 4 }}
-              >
-                <Feather name="external-link" size={14} color={colors.primary} />
-                <Text style={{ color: colors.primary, fontFamily: 'Inter_500Medium', fontSize: 13 }}>Open Link</Text>
-              </Pressable>
-            )}
-          </View>
-          <TextInput
-            style={[styles.textInput, { color: colors.foreground, fontFamily: 'Inter_400Regular', backgroundColor: colors.muted, borderRadius: colors.radius }]}
-            value={reference}
-            onChangeText={setReference}
-            placeholder="Source, link, or reference…"
-            placeholderTextColor={colors.mutedForeground}
-          />
-        </View>
-
-        {/* Categories & Linked Goal */}
-        <View style={[styles.section, { borderBottomColor: colors.border, flexDirection: 'row', alignItems: 'flex-start', gap: 20 }]}>
-
-          {/* Categories */}
-          <View style={{ flex: 1, gap: 10 }}>
-            <View style={styles.rowBetween}>
-              <Text style={[styles.fieldLabel, { color: colors.mutedForeground, fontFamily: 'Inter_500Medium' }]}>Categories</Text>
-              <Pressable onPress={() => setCatPickerVisible(!catPickerVisible)}>
-                <Feather name={catPickerVisible ? 'chevron-up' : 'chevron-down'} size={18} color={colors.mutedForeground} />
-              </Pressable>
-            </View>
-            {selectedCats.length > 0 && (
-              <View style={styles.catBadges}>
-                {categories.filter(c => selectedCats.includes(c.id)).map(cat => (
-                  <CategoryBadge key={cat.id} name={cat.name} color={cat.color} />
-                ))}
-              </View>
-            )}
-            {catPickerVisible && (
-              <View style={{ gap: 8, marginTop: 4 }}>
-                {categories.length === 0 ? (
-                  <Text style={{ color: colors.mutedForeground, fontFamily: 'Inter_400Regular', fontSize: 13 }}>
-                    No categories yet
-                  </Text>
-                ) : (
-                  categories.map(cat => {
-                    const selected = selectedCats.includes(cat.id);
-                    return (
-                      <Pressable
-                        key={cat.id}
-                        onPress={() => toggleCategory(cat.id)}
-                        style={[styles.catOption, { backgroundColor: selected ? cat.color + '15' : colors.muted, borderColor: selected ? cat.color : colors.border, borderRadius: 10, paddingVertical: 8, paddingHorizontal: 10, gap: 6 }]}
-                      >
-                        <View style={[styles.catDot, { backgroundColor: cat.color }]} />
-                        <Text style={[styles.catOptionText, { color: colors.foreground, fontFamily: 'Inter_400Regular', fontSize: 13 }]} numberOfLines={1}>{cat.name}</Text>
-                        {selected && <Feather name="check" size={14} color={cat.color} />}
-                      </Pressable>
-                    );
-                  })
-                )}
-              </View>
-            )}
-          </View>
-
-          {/* Linked Goal */}
-          <View style={{ flex: 1, gap: 10 }}>
-            <View style={styles.rowBetween}>
-              <Text style={[styles.fieldLabel, { color: colors.mutedForeground, fontFamily: 'Inter_500Medium' }]}>Linked Goal</Text>
-              <Pressable onPress={() => setGoalPickerVisible(!goalPickerVisible)}>
-                <Feather name={goalPickerVisible ? 'chevron-up' : 'chevron-down'} size={18} color={colors.mutedForeground} />
-              </Pressable>
-            </View>
-            {selectedGoalId && (
-              <View>
-                {goals.filter(g => g.id === selectedGoalId).map(goal => (
-                  <View key={goal.id} style={[styles.catOption, { backgroundColor: colors.primary + '15', borderColor: colors.primary, borderRadius: 10, paddingVertical: 8, paddingHorizontal: 10, gap: 6 }]}>
-                    <Feather name="target" size={12} color={colors.primary} />
-                    <Text style={[styles.catOptionText, { color: colors.foreground, fontFamily: 'Inter_500Medium', fontSize: 13 }]} numberOfLines={1}>{goal.title}</Text>
-                    <Pressable onPress={() => setSelectedGoalId(null)}>
-                      <Feather name="x-circle" size={16} color={colors.mutedForeground} />
-                    </Pressable>
-                  </View>
-                ))}
-              </View>
-            )}
-            {goalPickerVisible && (
-              <View style={{ gap: 8, marginTop: 4 }}>
-                {goals.length === 0 ? (
-                  <Text style={{ color: colors.mutedForeground, fontFamily: 'Inter_400Regular', fontSize: 13 }}>
-                    No goals available
-                  </Text>
-                ) : (
-                  goals.map(goal => {
-                    const selected = selectedGoalId === goal.id;
-                    return (
-                      <Pressable
-                        key={goal.id}
-                        onPress={() => {
-                          setSelectedGoalId(goal.id);
-                          setGoalPickerVisible(false);
-                        }}
-                        style={[styles.catOption, { backgroundColor: selected ? colors.primary + '15' : colors.muted, borderColor: selected ? colors.primary : colors.border, borderRadius: 10, paddingVertical: 8, paddingHorizontal: 10, gap: 6 }]}
-                      >
-                        <Feather name="target" size={12} color={selected ? colors.primary : colors.mutedForeground} />
-                        <Text style={[styles.catOptionText, { color: colors.foreground, fontFamily: 'Inter_400Regular', fontSize: 13 }]} numberOfLines={1}>
-                          {goal.title}
-                        </Text>
-                        {selected && <Feather name="check" size={14} color={colors.primary} />}
-                      </Pressable>
-                    );
-                  })
-                )}
-              </View>
-            )}
-          </View>
-
-        </View>
-
-        {/* Deadline */}
-        <View style={[styles.section, { borderBottomColor: colors.border }]}>
-          <Text style={[styles.fieldLabel, { color: colors.mutedForeground, fontFamily: 'Inter_500Medium' }]}>Deadline</Text>
-          <View style={styles.rowBetween}>
-            <Pressable
+      {detailsOpen && (
+        <Sheet title="Details" onClose={() => setDetailsOpen(false)} action={<Pressable onPress={() => setDetailsOpen(false)} accessibilityRole="button" hitSlop={12}><Text style={[styles.doneText, { color: colors.primary }]}>Done</Text></Pressable>}>
+          <Segmented on="card" options={STATUS_OPTIONS} value={status} onChange={v => set({ status: v })} />
+          <View>
+            <Row
+              icon="calendar" label="Deadline" value={form.deadline ? formatDay(form.deadline) : 'None'} valueColor={overdue ? colors.destructive : undefined}
               onPress={() => setDatePickerVisible(true)}
-              style={[
-                styles.dateBtn,
-                {
-                  backgroundColor: deadline ? colors.primary + '15' : colors.muted,
-                  borderColor: deadline ? colors.primary : 'transparent',
-                  borderWidth: 1,
-                  borderRadius: 12,
-                  flex: 1,
-                  height: 52
-                }
-              ]}
-            >
-              <Feather name="calendar" size={16} color={deadline ? colors.primary : colors.mutedForeground} />
-              <View style={{ flex: 1 }}>
-                <Text style={{ color: deadline ? colors.primary : colors.mutedForeground, fontFamily: 'Inter_500Medium', fontSize: 15 }}>
-                  {deadline ? formatDeadline(deadline.toISOString()) : 'Set a deadline'}
-                </Text>
-                {deadline && (
-                  <Text style={{ color: colors.primary, fontFamily: 'Inter_400Regular', fontSize: 12, marginTop: 2 }}>
-                    {getDaysLeft(deadline)}
-                  </Text>
-                )}
+              right={form.deadline ? <Clear label="Remove the deadline" onPress={() => set({ deadline: null })} /> : undefined}
+            />
+            <Row icon="folder" iconColor={currentFolder?.color} label="Folder" value={currentFolder?.name ?? 'None'} onPress={() => setFolderPickerVisible(true)} />
+            <Row
+              icon="target" label="Goal" value={currentGoal?.title ?? 'None'} onPress={() => setGoalPickerVisible(!goalPickerVisible)}
+              right={currentGoal ? <Clear label="Unlink the goal" onPress={() => set({ goalId: undefined })} /> : undefined}
+              last={goalPickerVisible}
+            />
+            {goalPickerVisible && (
+              <View style={[styles.choices, { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border }]}>
+                {goals.length === 0 && <Text style={[styles.fact, { color: colors.mutedForeground }]}>No goals yet. Add one in the Goals tab.</Text>}
+                {goals.map(g => <Choice key={g.id} label={g.title} color={colors.primary} active={g.id === form.goalId} onPress={() => { set({ goalId: g.id }); setGoalPickerVisible(false); }} />)}
               </View>
-            </Pressable>
-            {deadline && (
-              <Pressable onPress={() => setDeadline(null)} style={[styles.clearBtn, { backgroundColor: colors.primary + '15' }]}>
-                <Feather name="x" size={16} color={colors.primary} />
-              </Pressable>
             )}
           </View>
-        </View>
 
-        {/* Delete */}
-        {!isNew && (
-          <View style={[styles.section, { borderBottomColor: 'transparent' }]}>
-            <Pressable
-              onPress={handleDelete}
-              style={[styles.deleteBtn, { borderColor: colors.destructive + '60', borderRadius: colors.radius }]}
-            >
-              <Feather name="trash-2" size={16} color={colors.destructive} />
-              <Text style={{ color: colors.destructive, fontFamily: 'Inter_500Medium', fontSize: 15 }}>
-                Delete Script
-              </Text>
-            </Pressable>
+          <Text style={[styles.label, { color: colors.foreground }]}>Categories</Text>
+          <View style={styles.choices}>
+            {categories.length === 0 && <Text style={[styles.fact, { color: colors.mutedForeground }]}>No categories yet. Add them in Settings.</Text>}
+            {categories.map(c => <Choice key={c.id} label={c.name} color={c.color} active={selectedCats.includes(c.id)} onPress={() => toggleCategory(c.id)} />)}
           </View>
-        )}
-      </ScrollView>
 
-      <DatePickerModal
-        visible={datePickerVisible}
-        date={deadline}
-        blockPastDates={true}
-        onConfirm={d => { setDeadline(d); setDatePickerVisible(false); }}
-        onClose={() => setDatePickerVisible(false)}
-      />
+          <Text style={[styles.label, { color: colors.foreground }]}>Reference</Text>
+          <View style={[styles.reference, { backgroundColor: colors.background }]}>
+            <TextInput
+              style={[styles.referenceInput, { color: colors.foreground }]}
+              value={reference}
+              onChangeText={v => set({ reference: v })}
+              maxLength={2000}
+              autoCapitalize="none"
+              placeholder="Link or source"
+              placeholderTextColor={colors.notStarted}
+              accessibilityLabel="Reference"
+            />
+            {!!reference.trim() && <IconButton icon="external-link" label="Open the link" color={colors.primary} onPress={openLink} />}
+          </View>
+          {!isNew && <Button kind="danger" icon="trash-2" label="Delete script" onPress={handleDelete} />}
 
-    </>
+          <DatePickerModal
+            visible={datePickerVisible}
+            date={deadline}
+            blockPastDates={true}
+            onConfirm={d => { set({ deadline: dayKey(d) }); setDatePickerVisible(false); }}
+            onClose={() => setDatePickerVisible(false)}
+          />
+          {folderPickerVisible && (
+            <FolderPickerModal
+              current={form.folderId ?? null}
+              onPick={folderId => set({ folderId: folderId ?? undefined })}
+              onClose={() => setFolderPickerVisible(false)}
+            />
+          )}
+        </Sheet>
+      )}
+    </View>
+  );
+}
+
+const formatDay = (day: string) => parseDay(day).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+
+function Clear({ label, onPress }: { label: string; onPress: () => void }) {
+  const colors = useColors();
+  return <Pressable onPress={onPress} hitSlop={14} accessibilityRole="button" accessibilityLabel={label}><Feather name="x-circle" size={18} color={colors.notStarted} /></Pressable>;
+}
+
+function Choice({ label, color, active, onPress }: { label: string; color: string; active: boolean; onPress: () => void }) {
+  const colors = useColors();
+  return (
+    <Pressable onPress={() => { Haptics.selectionAsync(); onPress(); }} accessibilityRole="checkbox" accessibilityState={{ checked: active }} style={[styles.choice, { backgroundColor: active ? colors.foreground : colors.muted }]}>
+      <View style={[styles.providerDot, { backgroundColor: color }]} />
+      <Text numberOfLines={1} style={[styles.toolText, { flexShrink: 1, color: active ? colors.background : colors.foreground }]}>{label}</Text>
+    </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-
-  dropdownBtnCompact: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 20,
-    borderWidth: 1,
-    gap: 6,
-  },
-  dropdownValueCompact: {
-    fontSize: 12,
-    maxWidth: 120
-  },
-  dropdownOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.4)',
-    justifyContent: 'center',
-    paddingHorizontal: 24,
-  },
-  dropdownSheet: {
-    borderRadius: 14,
-    borderWidth: 1,
-    overflow: 'hidden',
-  },
-  dropdownSheetTitle: {
-    fontSize: 15,
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  dropdownOption: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  dropdownOptionName: { fontSize: 15 },
-  dropdownOptionSub: { fontSize: 12, marginTop: 2 },
+  dropdownBtnCompact: { flexDirection: 'row', alignItems: 'center', minHeight: 36, paddingHorizontal: 14, borderRadius: 18, gap: 7 },
+  dropdownValueCompact: { fontSize: 13, maxWidth: 150 },
   providerDot: { width: 8, height: 8, borderRadius: 4 },
-
-  section: {
-    paddingHorizontal: 20,
-    paddingVertical: 16,
-    borderBottomWidth: 1,
-    gap: 10,
-  },
-  fieldLabel: {
-    fontSize: 11,
-    textTransform: 'uppercase',
-    letterSpacing: 0.8,
-  },
-  titleInput: {
-    fontSize: 26,
-    fontWeight: '700',
-    lineHeight: 33,
-    minHeight: 40,
-  },
-  notesInput: {
-    fontSize: 15,
-    lineHeight: 23,
-    padding: 14,
-    minHeight: 120,
-  },
-  textInput: {
-    fontSize: 15,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-  },
-  statusRow: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
-  statusChip: { paddingHorizontal: 14, paddingVertical: 7, borderWidth: 1 },
-  statusChipText: { fontSize: 13 },
-  catBadges: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  catOption: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 11, borderWidth: 1 },
-  catDot: { width: 10, height: 10, borderRadius: 5 },
-  catOptionText: { flex: 1, fontSize: 15 },
-  rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
-  dateBtn: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 12 },
-  clearBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 10 },
-
-  deleteBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 14, borderWidth: 1 },
+  header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, paddingBottom: 4 },
+  saved: { flex: 1, fontSize: 13, fontFamily: 'Inter_400Regular' },
+  page: { width: '100%', maxWidth: 720, alignSelf: 'center', paddingHorizontal: 24, paddingTop: 12, paddingBottom: 60, flexGrow: 1 },
+  title: { padding: 0, minHeight: 40 },
+  facts: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 14, minHeight: 44, marginTop: 8, marginBottom: 12 },
+  factGroup: { flexDirection: 'row', alignItems: 'center', gap: 6, maxWidth: 180 },
+  fact: { fontSize: 14, flexShrink: 1, fontFamily: 'Inter_500Medium' },
+  notes: { padding: 0, minHeight: 320, flexGrow: 1 },
+  toolbar: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingTop: 8, borderTopWidth: StyleSheet.hairlineWidth },
+  tool: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, paddingHorizontal: 16, borderRadius: 22 },
+  toolText: { fontSize: 14, fontFamily: 'Inter_600SemiBold' },
+  count: { alignItems: 'flex-end' },
+  countMain: { fontSize: 14, fontFamily: 'Inter_600SemiBold', fontVariant: ['tabular-nums'] },
+  countSub: { fontSize: 12, fontFamily: 'Inter_400Regular', fontVariant: ['tabular-nums'] },
+  doneText: { fontSize: 16, fontFamily: 'Inter_600SemiBold' },
+  label: { fontSize: 16, marginTop: 4, marginBottom: -4, fontFamily: 'Inter_600SemiBold' },
+  choices: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingBottom: 4 },
+  choice: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 40, maxWidth: '100%', paddingHorizontal: 14, borderRadius: 20 },
+  reference: { flexDirection: 'row', alignItems: 'center', borderRadius: 14, minHeight: 50, paddingLeft: 14 },
+  referenceInput: { flex: 1, fontSize: 16, minHeight: 50, fontFamily: 'Inter_400Regular' },
 });

@@ -3,19 +3,24 @@ import { File, Paths } from 'expo-file-system';
 import {
   Script,
   Category,
+  Folder,
   Goal,
   ScriptStatus,
+  TodoItem,
 } from '@/types';
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
 export interface ExportPayload {
   scripts: Script[];
+  folders: Folder[];
   categories: Category[];
   goals: Goal[];
+  todos: TodoItem[];
 }
 
 export interface SampleExcelOptions {
+  folders: Folder[];
   categories: Category[];
   goals: Goal[];
 }
@@ -88,13 +93,15 @@ function sanitizeString(v: unknown): string {
 // ── Export ────────────────────────────────────────────────────────────────────
 
 export async function exportToExcel(payload: ExportPayload): Promise<string> {
-  const { scripts, categories, goals } = payload;
+  const { scripts, folders, categories, goals, todos } = payload;
 
   // Build lookups for readable names
   const catMap = new Map(categories.map(c => [c.id, c.name]));
   const goalMap = new Map(goals.map(g => [g.id, g.title]));
 
-  // Single Scripts sheet with all columns
+  const folderMap = new Map(folders.map(f => [f.id, f.name]));
+
+  // Scripts comes first: importing reads the first sheet
   const scriptsData = scripts.map(s => ({
     Title: s.title,
     Notes: s.notes,
@@ -105,14 +112,23 @@ export async function exportToExcel(payload: ExportPayload): Promise<string> {
     Deadline: s.deadline ?? '',
     Created: s.createdAt,
     Modified: s.modifiedAt,
+    Folder: s.folderId ? (folderMap.get(s.folderId) ?? '') : '',
   }));
 
-  // Build workbook with a single sheet
+  // Build workbook
   const wb = XLSX.utils.book_new();
   const ws = XLSX.utils.json_to_sheet(
-    scriptsData.length ? scriptsData : [{ Title: '', Notes: '', Reference: '', Status: '', Categories: '', Goal: '', Deadline: '', Created: '', Modified: '' }],
+    scriptsData.length ? scriptsData : [{ Title: '', Notes: '', Reference: '', Status: '', Categories: '', Goal: '', Deadline: '', Created: '', Modified: '', Folder: '' }],
   );
   XLSX.utils.book_append_sheet(wb, ws, 'Scripts');
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(
+    todos.map(t => ({ Task: t.text, Done: t.completed ? 'yes' : 'no', Priority: t.priority, 'Due date': t.dueDate ?? '', Created: t.createdAt })),
+    { header: ['Task', 'Done', 'Priority', 'Due date', 'Created'] },
+  ), 'To-Dos');
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(
+    goals.map(g => ({ Goal: g.title, Progress: g.currentProgress, Target: g.targetValue, Completed: g.completed ? 'yes' : 'no', Deadline: g.deadline ?? '', Created: g.createdAt })),
+    { header: ['Goal', 'Progress', 'Target', 'Completed', 'Deadline', 'Created'] },
+  ), 'Goals');
 
   // Write to base64
   const wbout = XLSX.write(wb, { type: 'base64', bookType: 'xlsx' });
@@ -139,7 +155,7 @@ export async function generateSampleExcel(options: SampleExcelOptions): Promise<
   // Dynamic import to avoid bundling ExcelJS in regular export/import flows
   const ExcelJS = require('exceljs');
 
-  const { categories, goals } = options;
+  const { folders, categories, goals } = options;
 
   const statusValues = ['not_started', 'in_progress', 'completed'];
   const categoryNames = categories.map((c: Category) => c.name);
@@ -167,6 +183,7 @@ export async function generateSampleExcel(options: SampleExcelOptions): Promise<
     { header: 'Deadline',   key: 'deadline',   width: 16 },
     { header: 'Created',    key: 'created',    width: 16 },
     { header: 'Modified',   key: 'modified',   width: 16 },
+    { header: 'Folder',     key: 'folder',     width: 22 }, // last, so the dropdown columns below keep their letters
   ];
 
   // ── Style the header row ──
@@ -191,6 +208,7 @@ export async function generateSampleExcel(options: SampleExcelOptions): Promise<
     deadline: nextWeek,
     created: today,
     modified: today,
+    folder: folders[0]?.name ?? '',
   });
 
   sheet.addRow({
@@ -289,13 +307,14 @@ export async function generateSampleExcel(options: SampleExcelOptions): Promise<
 
 // ── Import validation (Scripts only) ─────────────────────────────────────────
 // Required columns: Title, Notes, Status
-// Optional columns: Reference, Categories, Goal, Deadline, Created, Modified
+// Optional columns: Reference, Categories, Goal, Deadline, Created, Modified, Folder
 
 export async function validateExcelFile(
   fileUri: string,
   existingScripts: Script[],
   existingCategories: Category[] = [],
   existingGoals: Goal[] = [],
+  existingFolders: Folder[] = [],
 ): Promise<ValidationResult> {
   const errors: string[] = [];
   const warnings: string[] = [];
@@ -339,6 +358,8 @@ export async function validateExcelFile(
     const goalTitleToId = new Map(
       existingGoals.map(g => [g.title.toLowerCase().trim(), g.id]),
     );
+
+    const folderNameToId = new Map(existingFolders.map(f => [f.name.toLowerCase().trim(), f.id]));
 
     // Existing title set for duplicate detection
     const existingTitles = new Set(existingScripts.map(s => s.title.toLowerCase()));
@@ -411,6 +432,10 @@ export async function validateExcelFile(
         }
       }
 
+      const folderRaw = sanitizeString(row['Folder']);
+      const folderId = folderNameToId.get(folderRaw.toLowerCase());
+      if (folderRaw && !folderId) warnings.push(`Row ${rowNum}: Folder "${folderRaw}" not found — skipped.`);
+
       result.scripts.push({
         title,
         notes,
@@ -419,6 +444,7 @@ export async function validateExcelFile(
         deadline: toISODateOrNull(deadline),
         categoryIds,
         goalId,
+        folderId,
       });
     }
   } catch (e: any) {

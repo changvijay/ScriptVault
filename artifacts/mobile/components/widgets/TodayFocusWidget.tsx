@@ -35,7 +35,7 @@ export function TodayFocusWidget() {
   return (
     <WidgetCard
       icon="target"
-      title="Today's Focus"
+      title="Today’s focus"
       right={hidden > 0 ? <Text style={[styles.meta, { color: colors.mutedForeground }]}>+{hidden} more</Text> : undefined}
     >
       {items.length === 0 ? (
@@ -73,11 +73,11 @@ export function TodayFocusWidget() {
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 40 },
-  check: { width: 20, height: 20, borderRadius: 6, borderWidth: 1.5 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 46 },
+  check: { width: 20, height: 20, borderRadius: 10, borderWidth: 1.75 },
   icon: { width: 20, textAlign: 'center' },
   body: { flex: 1, minWidth: 0, gap: 1 },
-  title: { fontSize: 14, fontFamily: 'Inter_500Medium' },
-  meta: { fontSize: 12, fontFamily: 'Inter_400Regular' },
+  title: { fontSize: 16, fontFamily: 'Inter_500Medium' },
+  meta: { fontSize: 13, fontFamily: 'Inter_400Regular' },
   empty: { fontSize: 13, fontFamily: 'Inter_400Regular' },
 });

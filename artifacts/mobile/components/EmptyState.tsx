@@ -13,9 +13,7 @@ export function EmptyState({ icon, title, subtitle }: Props) {
   const colors = useColors();
   return (
     <View style={styles.container}>
-      <View style={[styles.iconCircle, { backgroundColor: colors.muted }]}>
-        <Feather name={icon} size={28} color={colors.mutedForeground} />
-      </View>
+      <Feather name={icon} size={30} color={colors.notStarted} />
       <Text style={[styles.title, { color: colors.foreground, fontFamily: 'Inter_600SemiBold' }]}>
         {title}
       </Text>
@@ -37,21 +35,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: 32,
     gap: 12,
   },
-  iconCircle: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   title: {
-    fontSize: 18,
+    fontSize: 20,
     fontWeight: '600',
     textAlign: 'center',
   },
   subtitle: {
-    fontSize: 14,
+    fontSize: 16,
     textAlign: 'center',
-    lineHeight: 20,
+    lineHeight: 23,
   },
 });

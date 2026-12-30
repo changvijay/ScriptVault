@@ -30,10 +30,10 @@ const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'S
 type ViewMode = 'month' | 'week';
 
 // Modern, slightly desaturated semantic palette — better contrast in both themes
-const SCRIPT_COLOR = '#6366F1'; // indigo
-const TODO_COLOR = '#10B981'; // emerald
-const MIXED_COLOR = '#F59E0B'; // amber
-const OVERDUE_COLOR = '#F43F5E'; // rose (softer than pure red, less alarming)
+const SCRIPT_COLOR = '#1F8A96'; // the app's teal, readable in both themes
+const TODO_COLOR = '#7C8B94'; // steel
+const MIXED_COLOR = '#3F6F8F'; // between the two
+const OVERDUE_COLOR = '#D9483F'; // rose (softer than pure red, less alarming)
 
 const { width: SCREEN_W } = Dimensions.get('window');
 const SWIPE_THRESHOLD = 50;
@@ -1152,14 +1152,14 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   cellShadowToday: {
-    shadowColor: '#6366F1',
+    shadowColor: '#0C1C26',
     shadowOffset: { width: 0, height: 5 },
     shadowOpacity: 0.32,
     shadowRadius: 10,
     elevation: 5,
   },
   cellSelectedShadow: {
-    shadowColor: '#6366F1',
+    shadowColor: '#0C1C26',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.12,
     shadowRadius: 6,

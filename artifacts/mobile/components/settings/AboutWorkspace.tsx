@@ -4,8 +4,16 @@ import { Feather } from '@expo/vector-icons';
 import { useColors } from '@/hooks/useColors';
 import * as WebBrowser from 'expo-web-browser';
 import * as Linking from 'expo-linking';
+import Constants from 'expo-constants';
 
 const FEEDBACK_URL = 'https://docs.google.com/forms/d/e/1FAIpQLSdH7f8Qt_fRipwKZP5B7W0Ft-T4-Fug6G-dx7eZjVUn6BNwUg/viewform?usp=publish-editor';
+
+const PRIVACY = [
+  'Your scripts, goals, to-dos and AI keys are stored on this phone.',
+  'If you sign in to a CMS account, your scripts, folders, categories, goals and to-dos are sent to the CMS over a secure connection when you tap Sync, and stay there until you delete them.',
+  'If you use the AI tools, the text you send goes to the AI provider you chose, with your own key.',
+  'Without a CMS account or AI, ScriptVault sends your writing nowhere. Your phone’s own backup, if it is on, may include it.',
+].join('\n\n');
 
 interface AboutWorkspaceProps {
   scriptCount: number;
@@ -36,12 +44,12 @@ export function AboutWorkspace({
 
   const handleConfirmReset = () => {
     Alert.alert(
-      'Reset App & Clear Data?',
+      'Erase everything on this phone?',
       'This will permanently delete all stored scripts, goals, to-dos, categories, and AI settings from your device. This action cannot be undone.',
       [
         { text: 'Cancel', style: 'cancel' },
         {
-          text: 'Reset App Data',
+          text: 'Erase everything',
           style: 'destructive',
           onPress: onResetApp,
         },
@@ -63,7 +71,7 @@ export function AboutWorkspace({
         ]}
       >
         <Text style={[styles.sectionTitle, { color: colors.foreground, fontFamily: 'Inter_600SemiBold' }]}>
-          Data Overview
+          Your library
         </Text>
         <View style={styles.statsRow}>
           <View style={styles.statItem}>
@@ -101,11 +109,11 @@ export function AboutWorkspace({
         ]}
       >
         <View style={styles.aboutHeader}>
-          <View style={[styles.infoIconCircle, { backgroundColor: '#8B5CF6' + '20' }]}>
-            <Feather name="message-square" size={18} color="#8B5CF6" />
+          <View style={[styles.infoIconCircle, { backgroundColor: colors.primary + '20' }]}>
+            <Feather name="message-square" size={18} color={colors.primary} />
           </View>
           <Text style={[styles.sectionTitle, { color: colors.foreground, fontFamily: 'Inter_600SemiBold' }]}>
-            Feedback & Ideas
+            Feedback and ideas
           </Text>
         </View>
         <Text style={[styles.aboutText, { color: colors.mutedForeground, fontFamily: 'Inter_400Regular' }]}>
@@ -118,17 +126,17 @@ export function AboutWorkspace({
           style={({ pressed }) => [
             styles.feedbackBtn,
             {
-              backgroundColor: pressed ? '#8B5CF6' + '25' : '#8B5CF6' + '15',
-              borderColor: '#8B5CF6' + '40',
+              backgroundColor: pressed ? colors.primary + '25' : colors.primary + '15',
+              borderColor: colors.primary + '40',
               borderRadius: colors.radius,
             },
           ]}
         >
-          <Feather name="message-circle" size={16} color="#8B5CF6" />
-          <Text style={[styles.feedbackBtnText, { color: '#8B5CF6', fontFamily: 'Inter_600SemiBold' }]}>
-            Share Feedback Form
+          <Feather name="message-circle" size={16} color={colors.primary} />
+          <Text style={[styles.feedbackBtnText, { color: colors.primary, fontFamily: 'Inter_600SemiBold' }]}>
+            Send feedback
           </Text>
-          <Feather name="external-link" size={14} color="#8B5CF6" />
+          <Feather name="external-link" size={14} color={colors.primary} />
         </Pressable>
       </View>
 
@@ -153,13 +161,13 @@ export function AboutWorkspace({
         </View>
 
         <Text style={[styles.aboutText, { color: colors.mutedForeground, fontFamily: 'Inter_400Regular' }]}>
-          Obsidian Prime v2.4.1. ScriptVault is a fully offline script and note management app crafted for high-performance AI workflows. All your data is encrypted and stored locally on your device — no cloud sync or account registration required.
+          ScriptVault keeps your scripts, goals and to-dos on this phone and works without an account. CMS Analytics Studio members can sign in to sync them.
         </Text>
 
         <View style={styles.linkRow}>
           <Pressable
             accessibilityRole="link"
-            onPress={() => Alert.alert('Privacy Policy', 'All data stays on your local device. No personal data or scripts are collected or transmitted to external servers.')}
+            onPress={() => Alert.alert('Privacy Policy', PRIVACY)}
           >
             <Text style={[styles.linkText, { color: colors.primary, fontFamily: 'Inter_500Medium' }]}>
               Privacy Policy
@@ -168,7 +176,7 @@ export function AboutWorkspace({
           <Text style={{ color: colors.mutedForeground }}>•</Text>
           <Pressable
             accessibilityRole="link"
-            onPress={() => Alert.alert('Terms of Service', 'ScriptVault is provided as-is for offline script composition and AI model integration.')}
+            onPress={() => Alert.alert('Terms of Service', 'ScriptVault is provided as-is for writing scripts, with optional AI tools and an optional CMS account.')}
           >
             <Text style={[styles.linkText, { color: colors.primary, fontFamily: 'Inter_500Medium' }]}>
               Terms of Service
@@ -179,14 +187,14 @@ export function AboutWorkspace({
             accessibilityRole="link"
             onPress={handleOpenFeedback}
           >
-            <Text style={[styles.linkText, { color: '#8B5CF6', fontFamily: 'Inter_500Medium' }]}>
-              Feedback Form
+            <Text style={[styles.linkText, { color: colors.primary, fontFamily: 'Inter_500Medium' }]}>
+              Feedback form
             </Text>
           </Pressable>
         </View>
 
         <Text style={[styles.versionText, { color: colors.mutedForeground + '90', fontFamily: 'Inter_400Regular' }]}>
-          Version 1.0.0 (Build 2401)
+          Version {Constants.expoConfig?.version ?? ''}
         </Text>
       </View>
 
@@ -205,7 +213,7 @@ export function AboutWorkspace({
         <View style={styles.dangerRow}>
           <View style={styles.dangerTextGroup}>
             <Text style={[styles.dangerTitle, { color: '#EF4444', fontFamily: 'Inter_600SemiBold' }]}>
-              Danger Zone
+              Erase everything
             </Text>
             <Text style={[styles.dangerSubtitle, { color: colors.mutedForeground, fontFamily: 'Inter_400Regular' }]}>
               Permanently erase all local scripts, categories, goals, and settings.
@@ -214,7 +222,7 @@ export function AboutWorkspace({
           <Pressable
             onPress={handleConfirmReset}
             accessibilityRole="button"
-            accessibilityLabel="Reset App"
+            accessibilityLabel="Erase everything"
             style={({ pressed }) => [
               styles.resetBtn,
               {
@@ -225,7 +233,7 @@ export function AboutWorkspace({
             ]}
           >
             <Text style={[styles.resetBtnText, { color: '#EF4444', fontFamily: 'Inter_600SemiBold' }]}>
-              Reset App
+              Erase
             </Text>
           </Pressable>
         </View>

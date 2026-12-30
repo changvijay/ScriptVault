@@ -20,7 +20,7 @@ export function NextDeadlineWidget() {
 
   if (!next) {
     return (
-      <WidgetCard icon="clock" title="Next Deadline" style={styles.fill}>
+      <WidgetCard icon="clock" title="Next deadline" style={styles.fill}>
         <Text style={[styles.meta, { color: colors.mutedForeground }]}>No upcoming deadlines. Add one to a script, task or goal.</Text>
       </WidgetCard>
     );
@@ -29,13 +29,13 @@ export function NextDeadlineWidget() {
   const date = parseDay(next.day).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
   return (
     <Pressable onPress={next.open} accessibilityRole="button" style={styles.fill}>
-      <WidgetCard icon="clock" title="Next Deadline" style={styles.fill}>
+      <WidgetCard icon="clock" title="Next deadline" style={styles.fill}>
         <View style={styles.valueRow}>
           <Text style={[styles.value, { color: colors.foreground }]}>{next.days === 0 ? 'Today' : next.days}</Text>
           {next.days > 0 && <Text style={[styles.unit, { color: colors.mutedForeground }]}>{next.days === 1 ? 'day left' : 'days left'}</Text>}
         </View>
         <Text style={[styles.title, { color: colors.foreground }]} numberOfLines={1}>{next.title}</Text>
-        <Text style={[styles.meta, { color: colors.mutedForeground }]}>{next.kind} · {date}</Text>
+        <Text style={[styles.meta, { color: colors.mutedForeground }]}>{next.kind}, {date}</Text>
       </WidgetCard>
     </Pressable>
   );
@@ -44,8 +44,8 @@ export function NextDeadlineWidget() {
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   valueRow: { flexDirection: 'row', alignItems: 'baseline', gap: 5 },
-  value: { fontSize: 30, letterSpacing: -1, fontFamily: 'Inter_700Bold' },
+  value: { fontSize: 34, letterSpacing: -1.2, fontFamily: 'Inter_700Bold' },
   unit: { fontSize: 13, fontFamily: 'Inter_400Regular' },
   title: { fontSize: 13, fontFamily: 'Inter_500Medium' },
-  meta: { fontSize: 12, fontFamily: 'Inter_400Regular' },
+  meta: { fontSize: 13, fontFamily: 'Inter_400Regular' },
 });

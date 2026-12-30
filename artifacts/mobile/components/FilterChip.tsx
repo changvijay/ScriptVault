@@ -1,5 +1,5 @@
 import React from 'react';
-import { Pressable, Text, StyleSheet } from 'react-native';
+import { Pressable, Text, StyleSheet, View } from 'react-native';
 import { useColors } from '@/hooks/useColors';
 import * as Haptics from 'expo-haptics';
 
@@ -12,7 +12,6 @@ interface Props {
 
 export function FilterChip({ label, active, onPress, color }: Props) {
   const colors = useColors();
-  const activeColor = color ?? colors.primary;
 
   return (
     <Pressable
@@ -23,19 +22,19 @@ export function FilterChip({ label, active, onPress, color }: Props) {
       style={({ pressed }) => [
         styles.chip,
         {
-          backgroundColor: active ? activeColor : colors.muted,
-          borderColor: active ? activeColor : colors.border,
+          backgroundColor: active ? colors.foreground : colors.muted,
           opacity: pressed ? 0.75 : 1,
           borderRadius: 20,
         },
       ]}
     >
+      {color && <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: color }} />}
       <Text
         style={[
           styles.label,
           {
-            color: active ? '#FFFFFF' : colors.mutedForeground,
-            fontFamily: active ? 'Inter_600SemiBold' : 'Inter_400Regular',
+            color: active ? colors.background : colors.foreground,
+            fontFamily: active ? 'Inter_600SemiBold' : 'Inter_500Medium',
           },
         ]}
       >
@@ -47,11 +46,13 @@ export function FilterChip({ label, active, onPress, color }: Props) {
 
 const styles = StyleSheet.create({
   chip: {
-    paddingHorizontal: 14,
-    paddingVertical: 7,
-    borderWidth: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    minHeight: 40,
+    paddingHorizontal: 16,
   },
   label: {
-    fontSize: 13,
+    fontSize: 14,
   },
 });

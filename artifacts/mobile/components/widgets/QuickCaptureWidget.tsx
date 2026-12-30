@@ -29,7 +29,7 @@ export function QuickCaptureWidget() {
   return (
     <WidgetCard
       icon="zap"
-      title="Quick Capture"
+      title="Quick capture"
       right={
         <View style={[styles.toggle, { backgroundColor: colors.muted }]}>
           {(['script', 'task'] as const).map(k => (
@@ -39,7 +39,7 @@ export function QuickCaptureWidget() {
               accessibilityRole="button"
               accessibilityState={{ selected: kind === k }}
               hitSlop={6}
-              style={[styles.toggleBtn, kind === k && { backgroundColor: colors.card }]}
+              style={[styles.toggleBtn, kind === k && { backgroundColor: colors.background }]}
             >
               <Text style={[styles.toggleText, { color: kind === k ? colors.foreground : colors.mutedForeground }]}>
                 {k === 'script' ? 'Script' : 'Task'}
@@ -58,7 +58,7 @@ export function QuickCaptureWidget() {
           placeholder={kind === 'script' ? 'Script idea…' : 'Something to do…'}
           placeholderTextColor={colors.mutedForeground}
           accessibilityLabel={kind === 'script' ? 'New script title' : 'New task'}
-          style={[styles.input, { color: colors.foreground, backgroundColor: colors.muted }]}
+          style={[styles.input, { color: colors.foreground, backgroundColor: colors.background }]}
         />
         <Pressable
           onPress={save}
@@ -80,7 +80,7 @@ const styles = StyleSheet.create({
   toggleBtn: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 6 },
   toggleText: { fontSize: 12, fontFamily: 'Inter_500Medium' },
   row: { flexDirection: 'row', gap: 8 },
-  input: { flex: 1, minWidth: 0, height: 44, borderRadius: 10, paddingHorizontal: 12, fontSize: 15, fontFamily: 'Inter_400Regular' },
-  addBtn: { width: 44, height: 44, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  input: { flex: 1, minWidth: 0, height: 48, borderRadius: 24, paddingHorizontal: 18, fontSize: 16, fontFamily: 'Inter_400Regular' },
+  addBtn: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
   saved: { fontSize: 12, fontFamily: 'Inter_400Regular' },
 });

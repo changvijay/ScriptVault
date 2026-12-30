@@ -475,7 +475,7 @@ export function APIKeyGuideModal({
 
               {/* Link Row */}
               <Text style={[styles.labelSmall, { color: colors.mutedForeground, fontFamily: 'Inter_600SemiBold' }]}>
-                PROVIDER PORTAL
+                Provider website
               </Text>
               <View style={styles.urlActionsRow}>
                 <Pressable
@@ -532,7 +532,7 @@ export function APIKeyGuideModal({
             <View style={styles.stepsSection}>
               <View style={styles.stepsHeaderRow}>
                 <Text style={[styles.labelSmall, { color: colors.mutedForeground, fontFamily: 'Inter_600SemiBold' }]}>
-                  SETUP INSTRUCTIONS
+                  How to set it up
                 </Text>
                 <Text style={[styles.stepsCount, { color: colors.mutedForeground, fontFamily: 'Inter_500Medium' }]}>
                   {currentGuide.steps.length} steps
@@ -739,7 +739,6 @@ const styles = StyleSheet.create({
   },
   badgeText: {
     fontSize: 11.5,
-    textTransform: 'uppercase',
     letterSpacing: 0.4,
   },
   timeBadge: {
@@ -760,7 +759,6 @@ const styles = StyleSheet.create({
   },
   labelSmall: {
     fontSize: 11,
-    textTransform: 'uppercase',
     letterSpacing: 1.2,
     marginBottom: 8,
   },

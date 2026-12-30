@@ -297,7 +297,7 @@ export function DailyAIIdeaCard() {
           {
             borderBottomWidth: expanded ? 1 : 0,
             borderBottomColor: colors.border,
-            backgroundColor: expanded ? colors.card : colors.primary + '12',
+            backgroundColor: colors.card,
           },
         ]}
       >
@@ -305,10 +305,10 @@ export function DailyAIIdeaCard() {
           <View
             style={[
               styles.iconWrap,
-              { backgroundColor: colors.primary + '22' },
+              { backgroundColor: colors.muted },
             ]}
           >
-            <Text style={{ fontSize: 16 }}>🔥</Text>
+            <Feather name="sun" size={18} color={colors.primary} />
           </View>
           <View style={{ flex: 1, marginRight: 8 }}>
             <Text
@@ -318,7 +318,7 @@ export function DailyAIIdeaCard() {
               ]}
               numberOfLines={1}
             >
-              Daily Niche Trend Idea
+              Today’s idea for you
             </Text>
             <Text
               style={[
@@ -331,35 +331,15 @@ export function DailyAIIdeaCard() {
               numberOfLines={1}
             >
               {expanded
-                ? 'Tailored for target language & audience reach'
+                ? 'Based on your niche'
                 : idea?.title
-                  ? `${idea.language || 'English'} • ${idea.title}`
-                  : "Tap icon to show today's AI concept & viral captions"}
+                  ? idea.title
+                  : "Open to see today’s idea"}
             </Text>
           </View>
         </View>
 
         <View style={styles.headerRight}>
-          {!!idea?.language && !expanded && (
-            <View
-              style={[
-                styles.langBadgeSmall,
-                {
-                  backgroundColor: colors.primary + '20',
-                  borderColor: colors.primary + '40',
-                },
-              ]}
-            >
-              <Text
-                style={[
-                  styles.langBadgeText,
-                  { color: colors.primary, fontFamily: 'Inter_600SemiBold' },
-                ]}
-              >
-                {idea.language}
-              </Text>
-            </View>
-          )}
 
           {/* Expand / Collapse Icon Button */}
           <Pressable

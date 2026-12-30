@@ -17,6 +17,7 @@
   "devDependencies": {
     "@babel/core": "^7.25.2",
     "@expo-google-fonts/inter": "^0.4.0",
+    "@expo-google-fonts/literata": "^0.4.3",
     "@expo/ngrok": "^4.1.0",
     "@expo/vector-icons": "^15.0.2",
     "@react-native-async-storage/async-storage": "2.2.0",
@@ -59,12 +60,15 @@
     "zod-validation-error": "^3.4.0"
   },
   "dependencies": {
+    "@expo/ui": "~58.2.1",
     "exceljs": "^4.4.0",
     "expo": "~58.1.4",
     "expo-clipboard": "~58.0.4",
     "expo-document-picker": "~58.0.5",
     "expo-file-system": "~58.0.18",
+    "expo-keep-awake": "~58.0.4",
     "expo-sharing": "~58.0.24",
+    "expo-widgets": "~58.0.35",
     "react": "catalog:",
     "react-native": "0.88.2",
     "xlsx": "^0.18.5"
