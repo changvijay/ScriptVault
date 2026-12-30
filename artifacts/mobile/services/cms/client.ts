@@ -35,6 +35,8 @@ async function call<T>(path: string, body?: unknown, bearer?: string): Promise<{
       signal: abort.signal,
     });
     const data = await res.json().catch(() => null);
+    // A page instead of an answer: this CMS version doesn't have the sync part yet. Trying again won't help.
+    if (res.status === 404 && (!data || typeof data !== 'object')) throw new CmsError('Your CMS needs an update before it can sync with ScriptVault. Everything is safe on this phone.', 'refused');
     if (!data || typeof data !== 'object') throw new CmsError('The CMS is unavailable right now. Please try again.', 'offline');
     return { status: res.status, data };
   } catch (err) {
